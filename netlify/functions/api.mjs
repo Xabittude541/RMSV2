@@ -148,8 +148,7 @@ async function invoices(req, u, id) {
     const overwrite = !!b.overwrite && isMgr(u);
     const saved = [], duplicates = [];
     for (const i of items) {
-      const nr = String(i.nr || "").trim().slice(0, 40);
-      if (!nr) return err(400, "Invoice number is required.");
+      const nr = String(i.nr || "").trim().slice(0, 40) || (String(i.date || "").replace(/-/g, "") || "INV") + "-" + crypto.randomBytes(2).toString("hex").toUpperCase();
       if (!canCo(u, i.vanId)) return err(403, "No access to this supplier.");
       const van = await get("companies/" + i.vanId);
       if (!van) return err(400, "Supplier not found.");
@@ -163,7 +162,7 @@ async function invoices(req, u, id) {
       }));
       const now = new Date().toISOString();
       const doc = {
-        id: key, nr, date: String(i.date || "").slice(0, 10), vanId: i.vanId, van,
+        id: key, nr, date: String(i.date || "").slice(0, 10), due: String(i.due || "").slice(0, 10), vanId: i.vanId, van,
         aan: clean(i.aan || {}, CF), rows, total: rows.reduce((s, r) => s + r.t, 0),
         createdBy: ex?.createdBy || u.id, createdByName: ex?.createdByName || u.name,
         createdAt: ex?.createdAt || now, updatedAt: now,
