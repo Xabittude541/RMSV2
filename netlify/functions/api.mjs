@@ -259,6 +259,45 @@ async function users(req, u, id) {
   return err(405, "Method not allowed.");
 }
 
+/* ---------- backup / restore (superadmin only) ---------- */
+async function backupRoute(req, u, a) {
+  if (u.role !== "superadmin") return err(403, "Superadmin only.");
+  if (a === "backup" && req.method === "GET") {
+    const [companies, invoices] = await Promise.all([list("companies/"), list("invoices/")]);
+    return J(200, { app: "rms-invoice", version: 1, createdAt: new Date().toISOString(), companies, invoices });
+  }
+  if (a === "restore" && req.method === "POST") {
+    const b = await req.json().catch(() => ({}));
+    const cs = (Array.isArray(b.companies) ? b.companies : []).slice(0, 2000);
+    const is = (Array.isArray(b.invoices) ? b.invoices : []).slice(0, 20000);
+    const blank = Object.fromEntries(CF.map((k) => [k, ""]));
+    const now = new Date().toISOString();
+    let c = 0, i = 0;
+    const many = async (arr, fn) => { for (let k = 0; k < arr.length; k += 25) await Promise.all(arr.slice(k, k + 25).map(fn)); };
+    await many(cs, async (x) => {
+      if (!x || typeof x.id !== "string" || !/^[\w-]{8,64}$/.test(x.id)) return;
+      const o = clean(x, CF);
+      if (!o.name) return;
+      await put("companies/" + x.id, { id: x.id, ...blank, ...o, createdAt: String(x.createdAt || now), updatedAt: now });
+      c++;
+    });
+    await many(is, async (x) => {
+      if (!x || typeof x.id !== "string" || !/^[\w-]{1,64}$/.test(x.id) || !x.vanId) return;
+      const rows = (Array.isArray(x.rows) ? x.rows : []).slice(0, 100).map((r) => ({ d: String(r.d ?? "").slice(0, 300), t: Number(r.t) || 0 }));
+      await put("invoices/" + x.id, {
+        id: x.id, nr: String(x.nr || x.id).slice(0, 40), date: String(x.date || "").slice(0, 10), due: String(x.due || "").slice(0, 10),
+        vanId: String(x.vanId), van: { ...clean(x.van || {}, CF), id: String((x.van && x.van.id) || x.vanId) }, aan: clean(x.aan || {}, CF),
+        rows, total: rows.reduce((s, r) => s + r.t, 0),
+        createdBy: String(x.createdBy || u.id).slice(0, 40), createdByName: String(x.createdByName || u.name).slice(0, 80),
+        createdAt: String(x.createdAt || now), updatedAt: now,
+      });
+      i++;
+    });
+    return J(200, { companies: c, invoices: i });
+  }
+  return err(405, "Method not allowed.");
+}
+
 /* ---------- router ---------- */
 export default async (req) => {
   try {
@@ -281,6 +320,7 @@ export default async (req) => {
     if (a === "companies") return await companies(req, u, id);
     if (a === "invoices") return await invoices(req, u, id);
     if (a === "users") return await users(req, u, id);
+    if (a === "backup" || a === "restore") return await backupRoute(req, u, a);
     return err(404, "Not found.");
   } catch (e) {
     return err(500, e.message || "Server error");
