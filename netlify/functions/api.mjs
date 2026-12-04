@@ -18,8 +18,8 @@ const err = (s, m) => J(s, { error: m });
 
 /* ---------- crypto ---------- */
 const secret = () => {
-  const s = process.env.JWT_SECRET;
-  if (!s || s.length < 32) throw new Error("Server not configured: JWT_SECRET (32+ chars) missing.");
+  const s = (process.env.JWT_SECRET || "").trim();
+  if (s.length < 32) throw new Error(`Server not configured: JWT_SECRET is ${s.length ? "too short (" + s.length + " chars, need 32+)" : "not visible to the function (empty)"}.`);
   return s;
 };
 const sig = (p) => crypto.createHmac("sha256", secret()).update(p).digest("base64url");
@@ -47,7 +47,7 @@ const isMgr = (u) => u.role === "superadmin" || u.role === "manager";
 const canGen = (u) => u.role !== "viewer";
 const seesBank = (u) => u.role === "superadmin" || !!u.viewBank;
 const canCo = (u, id) => u.role === "superadmin" || u.companies === "all" || (Array.isArray(u.companies) && u.companies.includes(id));
-const stripCo = (u, c) => (c && !seesBank(u) ? { ...c, bank: "" } : c);
+const stripCo = (u, c) => (c && !seesBank(u) ? { ...c, bank: "", bankname: "" } : c);
 const stripInv = (u, i) => ({ ...i, van: stripCo(u, i.van) });
 const clean = (b, keys) => {
   const o = {};
@@ -55,7 +55,7 @@ const clean = (b, keys) => {
   return o;
 };
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 60);
-const CF = ["name", "addr", "city", "kvk", "btw", "bank", "mail"];
+const CF = ["name", "addr", "city", "kvk", "btw", "bankname", "bank", "mail"];
 
 async function auth(req) {
   const m = (req.headers.get("cookie") || "").match(/(?:^|; )rms_session=([^;]+)/);
@@ -108,7 +108,7 @@ async function companies(req, u, id) {
   if (!o.name) return err(400, "Company name is required.");
   if (req.method === "POST") {
     const c = { id: crypto.randomUUID(), ...Object.fromEntries(CF.map((k) => [k, ""])), ...o, createdAt: new Date().toISOString() };
-    if (!seesBank(u)) c.bank = "";
+    if (!seesBank(u)) { c.bank = ""; c.bankname = ""; }
     await put("companies/" + c.id, c);
     if (Array.isArray(u.companies)) { u.companies.push(c.id); await put("users/" + u.id, u); }
     return J(201, { company: stripCo(u, c) });
@@ -117,7 +117,7 @@ async function companies(req, u, id) {
     const ex = await get("companies/" + id);
     if (!ex || !canCo(u, id)) return err(404, "Company not found.");
     const c = { ...ex, ...o, updatedAt: new Date().toISOString() };
-    if (!seesBank(u)) c.bank = ex.bank || "";
+    if (!seesBank(u)) { c.bank = ex.bank || ""; c.bankname = ex.bankname || ""; }
     await put("companies/" + id, c);
     return J(200, { company: stripCo(u, c) });
   }
