@@ -103,6 +103,34 @@ async function companies(req, u, id) {
     return J(200, { ok: true });
   }
   if (!isMgr(u)) return err(403, "Not allowed.");
+  if (req.method === "POST" && id === "import") {
+    const ib = await req.json().catch(() => ({}));
+    const items = (Array.isArray(ib.companies) ? ib.companies : []).slice(0, 500);
+    const all = await list("companies/");
+    const nkey = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+    const blank = Object.fromEntries(CF.map((k) => [k, ""]));
+    const newIds = [], skipped = [];
+    let created = 0, updated = 0;
+    for (const it of items) {
+      const o = clean(it, CF);
+      if (!o.name) { skipped.push("(no name)"); continue; }
+      if (!seesBank(u)) { delete o.bank; delete o.bankname; }
+      const ex = all.find((c) => nkey(c.name) === nkey(o.name));
+      if (ex) {
+        if (!canCo(u, ex.id)) { skipped.push(o.name + " (no access)"); continue; }
+        const c = { ...ex, updatedAt: new Date().toISOString() };
+        for (const k of CF) if (o[k]) c[k] = o[k];
+        await put("companies/" + c.id, c);
+        updated++;
+      } else {
+        const c = { id: crypto.randomUUID(), ...blank, ...o, createdAt: new Date().toISOString() };
+        await put("companies/" + c.id, c);
+        all.push(c); newIds.push(c.id); created++;
+      }
+    }
+    if (newIds.length && Array.isArray(u.companies)) { u.companies.push(...newIds); await put("users/" + u.id, u); }
+    return J(200, { created, updated, skipped });
+  }
   const b = await req.json().catch(() => ({}));
   const o = clean(b, CF);
   if (!o.name) return err(400, "Company name is required.");
