@@ -210,21 +210,24 @@ function build(inv){
  chrome();
  font("bold",21);ink(NAVY);T("Inkoopfactuur",M,24);
  fill(OR);D.rect(M,28,34,1.2,"F");
- if(inv.nr){font("normal",9);ink(MU);T("Factuurnummer: "+inv.nr,M,36)}
  fill(NAVY);D.roundedRect(R-29,26,29,8,1.5,1.5,"F");
  font("bold",10);ink([255,255,255]);T(dmy(inv.date),R-14.5,31.4,{align:"center"});
  font("bold",9);ink([20,20,20]);T("FACTUURDATUM",R-33,31.4,{align:"right"});
- const cy=44,ch=54,gap=6,cw=(CW-gap)/2;
- const card=(x,label,items)=>{
+ const cy=44,gap=6,cw=(CW-gap)/2,LX=24;
+ const mk=(name,rs)=>{font("bold",11);const nm=D.splitTextToSize(name||"",cw-12);
+  const rr=rs.filter(r=>r[1]).map(r=>{font("normal",9.5);return [r[0],D.splitTextToSize(String(r[1]),cw-LX-11)]});
+  return {nm,rr,h:17+nm.length*5.6+2+rr.reduce((s,r)=>s+r[1].length*4.8+1.8,0)+4}};
+ const cA=mk(A.name,[["Adres",A.addr],["Plaats",A.city],["E-mail",A.mail]]);
+ const cV=mk(V.name,[["Adres",V.addr],["Plaats",V.city],["KvK",V.kvk],["BTW nr",V.btw],["Bank / IBAN",V.bank]]);
+ const ch=Math.max(54,cA.h,cV.h);
+ const card=(x,label,c)=>{
   fill(LG);draw(LN);D.setLineWidth(.3);D.roundedRect(x,cy,cw,ch,2,2,"FD");
   fill(OR);D.rect(x,cy+4,1.4,8,"F");
   font("bold",7.5);ink(OR);T(label,x+6,cy+9);
-  let y=cy+17;
-  items.forEach(it=>{if(!it.t)return;
-   if(it.l){font("bold",9);ink(NAVY);T(it.l,x+6,y);font("normal",9.5);ink(TX);const s=D.splitTextToSize(it.t,cw-30);T(s,x+24,y);y+=s.length*4.8+1.4}
-   else{font(it.b?"bold":"normal",it.s||9.5);ink(it.b?NAVY:(it.c||TX));const s=D.splitTextToSize(it.t,cw-12);T(s,x+6,y);y+=s.length*(it.b?5.2:4.8)+(it.b?1.6:1.3)}})};
- card(M,"FACTUUR AAN",[{t:A.name,b:1,s:11},{t:A.addr},{t:A.city},{t:A.mail&&"Email : "+A.mail,s:8,c:MU}]);
- card(M+cw+gap,"VAN",[{t:V.name,b:1,s:11},{t:V.addr},{t:V.city},{l:"KvK",t:V.kvk},{l:"BTW nr",t:V.btw},{t:V.bank&&"Bank : "+V.bank}]);
+  let y=cy+17;font("bold",11);ink(NAVY);T(c.nm,x+6,y);y+=c.nm.length*5.6+2;
+  c.rr.forEach(r=>{font("bold",8.5);ink(MU);T(r[0],x+6,y);font("normal",9.5);ink(TX);T(r[1],x+6+LX,y);y+=r[1].length*4.8+1.8})};
+ card(M,"FACTUUR AAN",cA);
+ card(M+cw+gap,"VAN",cV);
  const head=y=>{fill(NAVY);D.roundedRect(M,y,CW,9,1.5,1.5,"F");font("bold",8);ink([255,255,255]);T("OMSCHRIJVING",M+4,y+5.9);T("TOTAAL",R-4,y+5.9,{align:"right"})};
  let y=cy+ch+10,sum=0;head(y);y+=9;
  inv.rows.forEach((r,i)=>{
