@@ -116,9 +116,9 @@ button.p{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:60
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const L={name:"Naam / Name",addr:"Adres / Address",city:"Postcode + plaats / Postcode + city",kvk:"KvK nr / Chamber of Commerce no.",btw:"BTW nr / VAT no.",bank:"Bank (IBAN)",mail:"E-mail"};
-const FIELDS={v:["name","addr","city","kvk","btw","bank"],a:["name","addr","city","mail","kvk","btw"]};
-const ALLK=["name","addr","city","kvk","btw","bank","mail"];
+const L={name:"Naam / Name",addr:"Adres / Address",city:"Postcode + plaats / Postcode + city",kvk:"KvK nr / Chamber of Commerce no.",btw:"BTW nr / VAT no.",bankname:"Banknaam / Bank name",bank:"Rekeningnr / Account no. (IBAN)",mail:"E-mail"};
+const FIELDS={v:["name","addr","city","kvk","btw","bankname","bank"],a:["name","addr","city","mail","kvk","btw"]};
+const ALLK=["name","addr","city","kvk","btw","bankname","bank","mail"];
 let ME=null,COMP=[],rows=[],HIS=[],USERS=[];
 const isMgr=()=>ME&&(ME.role==="superadmin"||ME.role==="manager"),isGen=()=>ME&&ME.role!=="viewer",isSA=()=>ME&&ME.role==="superadmin",seesBank=()=>ME&&(ME.role==="superadmin"||ME.viewBank);
 ["v","a"].forEach(p=>{$("g_"+p).innerHTML=FIELDS[p].map(k=>`<label>${L[k]}<input id="${p}_${k}" autocomplete="off"></label>`).join("")});
@@ -139,7 +139,7 @@ async function showApp(u){
  document.querySelectorAll(".mgr").forEach(e=>e.hidden=!isMgr());
  document.querySelectorAll(".sa").forEach(e=>e.hidden=!isSA());
  document.querySelectorAll(".gen").forEach(e=>e.hidden=!isGen());
- ["v_bank"].forEach(i=>{$(i).disabled=!seesBank();$(i).placeholder=seesBank()?"":"••••••"});
+ ["v_bank","v_bankname"].forEach(i=>{$(i).disabled=!seesBank();$(i).placeholder=seesBank()?"":"••••••"});
  await loadCo();
  fillSel("v","");fillSel("a","");["v","a"].forEach(p=>fillCo(p,null));
  rows=[{d:"",t:""}];render();$("f_nr").value="";$("f_date").value=new Date().toISOString().slice(0,10);
@@ -218,7 +218,7 @@ function build(inv){
   const rr=rs.filter(r=>r[1]).map(r=>{font("normal",9.5);return [r[0],D.splitTextToSize(String(r[1]),cw-LX-11)]});
   return {nm,rr,h:17+nm.length*5.6+2+rr.reduce((s,r)=>s+r[1].length*4.8+1.8,0)+4}};
  const cA=mk(A.name,[["Adres",A.addr],["Plaats",A.city],["E-mail",A.mail]]);
- const cV=mk(V.name,[["Adres",V.addr],["Plaats",V.city],["KvK",V.kvk],["BTW nr",V.btw],["Bank / IBAN",V.bank]]);
+ const cV=mk(V.name,[["Adres",V.addr],["Plaats",V.city],["KvK",V.kvk],["BTW nr",V.btw],["Bank",V.bankname],["Rekening nr",V.bank]]);
  const ch=Math.max(54,cA.h,cV.h);
  const card=(x,label,c)=>{
   fill(LG);draw(LN);D.setLineWidth(.3);D.roundedRect(x,cy,cw,ch,2,2,"FD");
