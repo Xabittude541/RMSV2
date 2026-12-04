@@ -309,7 +309,7 @@ $("tpl").onclick=async()=>{
    const z=await JSZip.loadAsync(buf),p="xl/worksheets/sheet1.xml";let x=await z.file(p).async("string");
    const rng=`Companies!$A$2:$A$${names.length+1}`;
    const dv=`<dataValidations count="2">`+["D","E"].map(c=>`<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Onbekend bedrijf / Unknown company" error="Kies een bedrijf uit de lijst / Choose a company from the list" sqref="${c}2:${c}500"><formula1>${rng}</formula1></dataValidation>`).join("")+`</dataValidations>`;
-   x=x.includes("<pageMargins")?x.replace("<pageMargins",dv+"<pageMargins"):x.replace("</worksheet>",dv+"</worksheet>");
+   x=x.replace("</sheetData>","</sheetData>"+dv);
    z.file(p,x);buf=await z.generateAsync({type:"arraybuffer"})}
   dl("Invoice_template.xlsx",buf);
   m.textContent=names.length?"Sjabloon met bedrijvenlijsten / Template with company dropdowns ✓":"Nog geen bedrijven opgeslagen: lijst is leeg / No saved companies yet: dropdowns are empty."
