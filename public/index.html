@@ -71,6 +71,12 @@ button.p{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:60
 <div class="bar mgr"><button class="s" id="a_save" type="button">Opslaan / Save company</button><button id="a_new" type="button">Nieuw / New</button><button class="sa" id="a_del" type="button">Verwijderen / Delete</button></div>
 <div class="n" id="n_a">Wijzigingen werken direct in de factuur / Changes apply to the invoice right away.</div></section>
 
+<section class="mgr"><h2>Bedrijven importeren uit Excel / Import companies from Excel</h2>
+<p class="mut" style="margin:0 0 10px">Columns: Name, Address, City, KvK, VAT no, Bank name, Account no (IBAN), Email. Existing companies (same name) are updated, new ones are added. / Bestaande bedrijven (zelfde naam) worden bijgewerkt, nieuwe toegevoegd.</p>
+<input id="cf" type="file" accept=".xlsx,.xls,.csv">
+<div class="bar"><button id="ctpl" type="button">Sjabloon / Template</button><button class="s" id="cgo" type="button">Importeren / Import</button></div>
+<div class="n" id="cn"></div></section>
+
 <section><h2>Factuur / Invoice</h2><div class="g">
 <label>Factuurdatum / Invoice date<input id="f_date" type="date"></label>
 <label>Vervaldatum / Due date<input id="f_due" type="date"></label></div></section>
@@ -350,6 +356,32 @@ $("u_save").onclick=async()=>{
   companies:$("u_all").checked?"all":[...document.querySelectorAll(".uc:checked")].map(x=>x.value)};
  if($("u_pw").value)body.password=$("u_pw").value;
  try{await (editing?api("users/"+id,"PUT",body):api("users","POST",body));clearU();await loadU();n.textContent="Opgeslagen / Saved ✓"}catch(e){n.textContent=e.message}};
+
+/* ---------- company import (Excel) ---------- */
+const CH=["Name","Address","City","KvK","VAT no","Bank name","Account no (IBAN)","Email"];
+const CAL={name:["name","naam","company","bedrijf","bedrijfsnaam"],addr:["address","adres"],city:["city","plaats","postcodeplaats","postcodecity"],kvk:["kvk","kvknr","chamberofcommerce"],btw:["btw","btwnr","vat","vatno","vatnumber"],bankname:["bankname","banknaam","bank"],bank:["accountno","accountnumber","iban","accountnoiban","rekeningnr","rekeningnummer","bankaccount","bankaccountno"],mail:["email","emailaddress"]};
+$("ctpl").onclick=()=>{
+ const ws=XLSX.utils.aoa_to_sheet([CH,["Y-M Allround bedrijf","Asterstraat 17","4904DG Oosterhout","84518227","NL003984279B37","ING","NL75 INGB 0674 7003 09",""]]);
+ ws["!cols"]=CH.map(h=>({wch:Math.max(16,h.length+2)}));
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Companies");
+ dl("Companies_template.xlsx",XLSX.write(wb,{type:"array",bookType:"xlsx"}))};
+$("cgo").onclick=async()=>{
+ const m=$("cn"),f=$("cf").files[0];m.textContent="";
+ if(!f){m.textContent="Kies eerst een Excel-bestand / Choose an Excel file first.";return}
+ try{
+  const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
+  const data=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:"",raw:true});
+  if(!data.length)throw new Error("Geen rijen / No rows found.");
+  const keys=Object.keys(data[0]),map={};
+  for(const k in CAL){const h=keys.find(x=>CAL[k].includes(nk(x)));if(h)map[k]=h}
+  if(!map.name)throw new Error("Missing column: Name");
+  const companies=data.map(r=>{const o={};for(const k in map)o[k]=String(r[map[k]]??"").trim();return o}).filter(o=>o.name);
+  if(!companies.length)throw new Error("Geen bedrijfsnamen / No company names found.");
+  m.textContent="Bezig… / Working…";
+  const r=await api("companies/import","POST",{companies});
+  const cur={v:$("v_sel").value,a:$("a_sel").value};await loadCo();fillSel("v",cur.v);fillSel("a",cur.a);
+  m.textContent=`${r.created} nieuw / new, ${r.updated} bijgewerkt / updated`+(r.skipped.length?` · overgeslagen / skipped: ${r.skipped.join(", ")}`:"")+" ✓";
+ }catch(e){m.textContent=e.message}};
 
 /* ---------- start ---------- */
 (async()=>{try{const d=await api("me");await showApp(d.user)}catch(e){showLogin()}})();
