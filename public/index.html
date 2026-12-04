@@ -72,8 +72,8 @@ button.p{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:60
 <div class="n" id="n_a">Wijzigingen werken direct in de factuur / Changes apply to the invoice right away.</div></section>
 
 <section><h2>Factuur / Invoice</h2><div class="g">
-<label>Factuurnummer / Invoice number<input id="f_nr"></label>
-<label>Factuurdatum / Invoice date<input id="f_date" type="date"></label></div></section>
+<label>Factuurdatum / Invoice date<input id="f_date" type="date"></label>
+<label>Vervaldatum / Due date<input id="f_due" type="date"></label></div></section>
 
 <section><h2>Regels / Line items</h2><div id="rows"></div>
 <button id="add" type="button">+ Regel toevoegen / Add line</button>
@@ -142,7 +142,7 @@ async function showApp(u){
  ["v_bank","v_bankname"].forEach(i=>{$(i).disabled=!seesBank();$(i).placeholder=seesBank()?"":"••••••"});
  await loadCo();
  fillSel("v","");fillSel("a","");["v","a"].forEach(p=>fillCo(p,null));
- rows=[{d:"",t:""}];render();$("f_nr").value="";$("f_date").value=new Date().toISOString().slice(0,10);
+ rows=[{d:"",t:""}];render();$("f_date").value=new Date().toISOString().slice(0,10);dueTouched=false;setDue();
  tab("inv")}
 $("l_go").onclick=async()=>{
  $("l_n").textContent="";
@@ -210,9 +210,9 @@ function build(inv){
  chrome();
  font("bold",21);ink(NAVY);T("Inkoopfactuur",M,24);
  fill(OR);D.rect(M,28,34,1.2,"F");
- fill(NAVY);D.roundedRect(R-29,26,29,8,1.5,1.5,"F");
- font("bold",10);ink([255,255,255]);T(dmy(inv.date),R-14.5,31.4,{align:"center"});
- font("bold",9);ink([20,20,20]);T("FACTUURDATUM",R-33,31.4,{align:"right"});
+ const pill=(xr,label,val)=>{fill(NAVY);D.roundedRect(xr-25,26,25,8,1.5,1.5,"F");font("bold",9.5);ink([255,255,255]);T(dmy(val),xr-12.5,31.4,{align:"center"});font("bold",8.5);ink([20,20,20]);T(label,xr-28,31.4,{align:"right"})};
+ if(inv.due)pill(R,"VERVALDATUM",inv.due);
+ pill(inv.due?R-58:R,"FACTUURDATUM",inv.date);
  const cy=44,gap=6,cw=(CW-gap)/2,LX=24;
  const mk=(name,rs)=>{font("bold",11);const nm=D.splitTextToSize(name||"",cw-12);
   const rr=rs.filter(r=>r[1]).map(r=>{font("normal",9.5);return [r[0],D.splitTextToSize(String(r[1]),cw-LX-11)]});
@@ -250,31 +250,36 @@ function dl(name,data){const a=document.createElement("a");a.href=URL.createObje
 
 /* ---------- save invoice (server) + PDF ---------- */
 async function persist(list){
- const body=list.map(i=>({nr:i.nr,date:i.date,vanId:i.vanId,aan:i.aan,rows:i.rows}));
+ const body=list.map(i=>({nr:i.nr,date:i.date,due:i.due,vanId:i.vanId,aan:i.aan,rows:i.rows}));
  const r=await api("invoices","POST",{invoices:body});
  if(r.duplicates.length){
   if(!isMgr())throw new Error("Factuurnummer bestaat al / Number already exists: "+r.duplicates.join(", "));
   if(!confirm("Overschrijven / Overwrite: "+r.duplicates.join(", ")+"?"))throw new Error("Geannuleerd / Cancelled");
   await api("invoices","POST",{invoices:body,overwrite:true})}}
-const cur=()=>({nr:$("f_nr").value.trim(),date:$("f_date").value,vanId:$("v_sel").value,van:co("v"),aan:co("a"),rows:rows.map(r=>({d:r.d,t:r.t}))});
+let dueTouched=false;
+const addDays=(s,n)=>{const d=new Date(s+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const fn=s=>String(s||"factuur").replace(/[^a-z0-9]+/gi,"_").replace(/^_|_$/g,"");
+function setDue(){if(!dueTouched&&$("f_date").value)$("f_due").value=addDays($("f_date").value,14)}
+$("f_date").addEventListener("input",setDue);$("f_due").addEventListener("input",()=>{dueTouched=true});
+const cur=()=>({nr:"",date:$("f_date").value,due:$("f_due").value,vanId:$("v_sel").value,van:co("v"),aan:co("a"),rows:rows.map(r=>({d:r.d,t:r.t}))});
 $("save").onclick=async()=>{
  const m=$("msg");m.textContent="";
  try{const inv=cur();
   if(!inv.vanId)throw new Error("Kies eerst een opgeslagen leverancier / Choose a saved supplier first.");
-  if(!inv.nr)throw new Error("Vul een factuurnummer in / Enter an invoice number.");
-  await persist([inv]);dl(`Factuur_${inv.nr}.pdf`,build(inv).output("arraybuffer"));
+  if(!inv.date)throw new Error("Vul een factuurdatum in / Enter an invoice date.");
+  await persist([inv]);dl(`Factuur_${fn(inv.van.name)}_${inv.date}.pdf`,build(inv).output("arraybuffer"));
   m.textContent="Opgeslagen en gedownload / Saved & downloaded ✓"}catch(e){m.textContent=e.message}};
 
 /* ---------- Excel ---------- */
-const HDR=["Invoice number","Invoice date","Supplier","Description","Total"];
-const ALIAS={nr:["invoicenumber","factuurnummer","invoiceno"],date:["invoicedate","factuurdatum"],sup:["supplier","leverancier","van","company","from"],d:["description","omschrijving"],t:["total","totaal"]};
+const HDR=["Invoice number","Invoice date","Due date","Supplier","Description","Total"];
+const ALIAS={nr:["invoicenumber","factuurnummer","invoiceno"],date:["invoicedate","factuurdatum"],due:["duedate","vervaldatum","veraldatum"],sup:["supplier","leverancier","van","company","from"],d:["description","omschrijving"],t:["total","totaal"]};
 const nk=s=>String(s).toLowerCase().replace(/[^a-z0-9]/g,""),p2=n=>String(n).padStart(2,"0");
 function iso(x){
  if(x instanceof Date){const d=new Date(x.getTime()+12*36e5);return d.getUTCFullYear()+"-"+p2(d.getUTCMonth()+1)+"-"+p2(d.getUTCDate())}
  const s=String(x||"").trim(),m=s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
  if(m)return m[3]+"-"+p2(m[2])+"-"+p2(m[1]);return /^\d{4}-\d{2}-\d{2}/.test(s)?s.slice(0,10):""}
 $("tpl").onclick=()=>{
- const ws=XLSX.utils.aoa_to_sheet([HDR,["2026RMS00541","2026-11-27","Y-M Allround bedrijf","Aanneemsom termijn week 42/43 schoonmaak werkzaamheden volgens contract",2640]]);
+ const ws=XLSX.utils.aoa_to_sheet([HDR,["2026RMS00541","2026-11-27","2026-12-11","Y-M Allround bedrijf","Aanneemsom termijn week 42/43 schoonmaak werkzaamheden volgens contract",2640]]);
  ws["!cols"]=[{wch:16},{wch:14},{wch:24},{wch:60},{wch:10}];
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Invoices");
  dl("Invoice_template.xlsx",XLSX.write(wb,{type:"array",bookType:"xlsx"}))};
@@ -292,7 +297,7 @@ $("gen").onclick=async()=>{
   data.forEach(r=>{const g0=k=>map[k]?r[map[k]]:"";const nr=String(g0("nr")).trim();if(!nr)return;
    const sn=String(g0("sup")).trim();const van=sn?COMP.find(c=>nk(c.name)===nk(sn)):defV;
    if(!van){bad.add(sn||"(leeg/empty)");return}
-   if(!g.has(nr))g.set(nr,{nr,date:iso(g0("date"))||$("f_date").value,vanId:van.id,van,aan,rows:[]});
+   if(!g.has(nr))g.set(nr,(()=>{const date=iso(g0("date"))||$("f_date").value;return {nr,date,due:iso(g0("due"))||(date?addDays(date,14):""),vanId:van.id,van,aan,rows:[]}})());
    const d=String(g0("d")).trim();if(!d&&g0("t")==="")return;
    g.get(nr).rows.push({d,t:String(g0("t"))})});
   if(bad.size)throw new Error("Leverancier niet opgeslagen / Supplier not saved: "+[...bad].join(", "));
@@ -319,10 +324,10 @@ let ht;$("h_q").oninput=()=>{clearTimeout(ht);ht=setTimeout(()=>loadHis().catch(
 $("h_list").onclick=async e=>{
  const b=e.target.closest("button");if(!b)return;const i=HIS.find(x=>x.id===b.dataset.id);if(!i)return;
  try{
-  if(b.dataset.a==="pdf")dl(`Factuur_${i.nr}.pdf`,build({nr:i.nr,date:i.date,van:i.van,aan:i.aan,rows:i.rows}).output("arraybuffer"));
+  if(b.dataset.a==="pdf")dl(`Factuur_${i.nr}.pdf`,build({nr:i.nr,date:i.date,due:i.due,van:i.van,aan:i.aan,rows:i.rows}).output("arraybuffer"));
   if(b.dataset.a==="load"){
    fillSel("v",i.vanId);fillCo("v",COMP.find(c=>c.id===i.vanId)||i.van);$("a_sel").value="";fillCo("a",i.aan);
-   $("f_nr").value=i.nr;$("f_date").value=i.date;rows=i.rows.map(r=>({d:r.d,t:String(r.t)}));render();tab("inv")}
+   $("f_date").value=i.date;$("f_due").value=i.due||"";dueTouched=true;rows=i.rows.map(r=>({d:r.d,t:String(r.t)}));render();tab("inv")}
   if(b.dataset.a==="del"&&confirm("Factuur verwijderen / Delete invoice "+i.nr+"?")){await api("invoices/"+encodeURIComponent(i.id),"DELETE");await loadHis()}
  }catch(er){$("h_n").textContent=er.message}};
 
