@@ -63,12 +63,12 @@ button.p{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:60
 
 <div id="t_inv">
 <section><h2>Van (leverancier) / From (supplier)</h2>
-<select id="v_sel"></select><div class="g" id="g_v"></div>
+<input id="v_q" placeholder="🔍 Zoek bedrijf / Search company (naam, persoon, KvK, BTW, plaats)" autocomplete="off" style="margin:0 0 8px"><select id="v_sel"></select><div class="g" id="g_v"></div>
 <div class="bar mgr"><button class="s" id="v_save" type="button">Opslaan / Save company</button><button id="v_new" type="button">Nieuw / New</button><button class="sa" id="v_del" type="button">Verwijderen / Delete</button></div>
 <div class="n" id="n_v"></div></section>
 
 <section><h2>Factuur aan / Bill to</h2>
-<select id="a_sel"></select><div class="g" id="g_a"></div>
+<input id="a_q" placeholder="🔍 Zoek bedrijf / Search company (naam, persoon, KvK, BTW, plaats)" autocomplete="off" style="margin:0 0 8px"><select id="a_sel"></select><div class="g" id="g_a"></div>
 <div class="bar mgr"><button class="s" id="a_save" type="button">Opslaan / Save company</button><button id="a_new" type="button">Nieuw / New</button><button class="sa" id="a_del" type="button">Verwijderen / Delete</button></div>
 <div class="n" id="n_a">Wijzigingen werken direct in de factuur / Changes apply to the invoice right away.</div></section>
 
@@ -159,7 +159,7 @@ async function showApp(u){
  document.querySelectorAll(".gen").forEach(e=>e.hidden=!isGen());
  ["v_bank","v_bankname"].forEach(i=>{$(i).disabled=!seesBank();$(i).placeholder=seesBank()?"":"••••••"});
  await loadCo();
- fillSel("v","");fillSel("a","");["v","a"].forEach(p=>fillCo(p,null));
+ $("v_q").value="";$("a_q").value="";fillSel("v","");fillSel("a","");["v","a"].forEach(p=>fillCo(p,null));
  rows=[{d:"",t:""}];render();$("f_date").value=new Date().toISOString().slice(0,10);dueTouched=false;setDue();
  tab("inv")}
 $("l_go").onclick=async()=>{
@@ -176,9 +176,14 @@ function tab(t){
 
 /* ---------- companies ---------- */
 async function loadCo(){COMP=(await api("companies")).companies}
-function fillSel(p,id){const s=$(p+"_sel");
- s.innerHTML='<option value="">— Kies opgeslagen bedrijf / Choose saved company —</option>'+COMP.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}${c.person?" – "+esc(c.person):""}</option>`).join("");
- s.value=COMP.some(c=>c.id===id)?id:""}
+const nz=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+function fillSel(p,id){const s=$(p+"_sel"),q=nz($(p+"_q").value);
+ const list=COMP.filter(c=>!q||c.id===id||nz([c.name,c.person,c.kvk,c.btw,c.city].join(" ")).includes(q));
+ s.innerHTML=`<option value="">— Kies opgeslagen bedrijf / Choose saved company (${list.length}) —</option>`+list.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}${c.person?" – "+esc(c.person):""}</option>`).join("");
+ s.value=list.some(c=>c.id===id)?id:""}
+["v","a"].forEach(p=>{
+ $(p+"_q").addEventListener("input",()=>fillSel(p,$(p+"_sel").value));
+ $(p+"_q").addEventListener("keydown",e=>{if(e.key!=="Enter")return;const o=[...$(p+"_sel").options].filter(x=>x.value);if(o.length===1){$(p+"_sel").value=o[0].value;$(p+"_sel").onchange()}})});
 function fillCo(p,c){FIELDS[p].forEach(k=>$(`${p}_${k}`).value=(c&&c[k])||"")}
 function co(p){const base=COMP.find(c=>c.id===$(p+"_sel").value)||{},o={};
  ALLK.forEach(k=>{const el=$(`${p}_${k}`);o[k]=el?el.value.trim():(base[k]||"")});return o}
