@@ -73,7 +73,7 @@ button.p{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:60
 <div class="n" id="n_a">Wijzigingen werken direct in de factuur / Changes apply to the invoice right away.</div></section>
 
 <section class="mgr"><h2>Bedrijven importeren uit Excel / Import companies from Excel</h2>
-<p class="mut" style="margin:0 0 10px">Columns: Name, Address, City, KvK, VAT no, Bank name, Account no (IBAN), Email. Existing companies (same name) are updated, new ones are added. / Bestaande bedrijven (zelfde naam) worden bijgewerkt, nieuwe toegevoegd.</p>
+<p class="mut" style="margin:0 0 10px">Columns: Name, Contact person, Address, City, KvK, VAT no, Bank name, Account no (IBAN), Email. Existing companies (same name) are updated, new ones are added. / Bestaande bedrijven (zelfde naam) worden bijgewerkt, nieuwe toegevoegd.</p>
 <input id="cf" type="file" accept=".xlsx,.xls,.csv">
 <div class="bar"><button id="ctpl" type="button">Sjabloon / Template</button><button class="s" id="cgo" type="button">Importeren / Import</button></div>
 <div class="n" id="cn"></div></section>
@@ -134,9 +134,9 @@ button.p{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:60
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const L={name:"Naam / Name",addr:"Adres / Address",city:"Postcode + plaats / Postcode + city",kvk:"KvK nr / Chamber of Commerce no.",btw:"BTW nr / VAT no.",bankname:"Banknaam / Bank name",bank:"Rekeningnr / Account no. (IBAN)",mail:"E-mail"};
-const FIELDS={v:["name","addr","city","kvk","btw","bankname","bank"],a:["name","addr","city","mail","kvk","btw"]};
-const ALLK=["name","addr","city","kvk","btw","bankname","bank","mail"];
+const L={name:"Naam / Name",person:"Contactpersoon / Contact person",addr:"Adres / Address",city:"Postcode + plaats / Postcode + city",kvk:"KvK nr / Chamber of Commerce no.",btw:"BTW nr / VAT no.",bankname:"Banknaam / Bank name",bank:"Rekeningnr / Account no. (IBAN)",mail:"E-mail"};
+const FIELDS={v:["name","person","addr","city","kvk","btw","bankname","bank"],a:["name","person","addr","city","mail","kvk","btw"]};
+const ALLK=["name","person","addr","city","kvk","btw","bankname","bank","mail"];
 let ME=null,COMP=[],rows=[],HIS=[],USERS=[];
 const isMgr=()=>ME&&(ME.role==="superadmin"||ME.role==="manager"),isGen=()=>ME&&ME.role!=="viewer",isSA=()=>ME&&ME.role==="superadmin",seesBank=()=>ME&&(ME.role==="superadmin"||ME.viewBank);
 ["v","a"].forEach(p=>{$("g_"+p).innerHTML=FIELDS[p].map(k=>`<label>${L[k]}<input id="${p}_${k}" autocomplete="off"></label>`).join("")});
@@ -177,7 +177,7 @@ function tab(t){
 /* ---------- companies ---------- */
 async function loadCo(){COMP=(await api("companies")).companies}
 function fillSel(p,id){const s=$(p+"_sel");
- s.innerHTML='<option value="">— Kies opgeslagen bedrijf / Choose saved company —</option>'+COMP.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+ s.innerHTML='<option value="">— Kies opgeslagen bedrijf / Choose saved company —</option>'+COMP.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}${c.person?" – "+esc(c.person):""}</option>`).join("");
  s.value=COMP.some(c=>c.id===id)?id:""}
 function fillCo(p,c){FIELDS[p].forEach(k=>$(`${p}_${k}`).value=(c&&c[k])||"")}
 function co(p){const base=COMP.find(c=>c.id===$(p+"_sel").value)||{},o={};
@@ -386,10 +386,10 @@ $("u_save").onclick=async()=>{
  try{await (editing?api("users/"+id,"PUT",body):api("users","POST",body));clearU();await loadU();n.textContent="Opgeslagen / Saved ✓"}catch(e){n.textContent=e.message}};
 
 /* ---------- company import (Excel) ---------- */
-const CH=["Name","Address","City","KvK","VAT no","Bank name","Account no (IBAN)","Email"];
-const CAL={name:["name","naam","company","bedrijf","bedrijfsnaam"],addr:["address","adres"],city:["city","plaats","postcodeplaats","postcodecity"],kvk:["kvk","kvknr","chamberofcommerce"],btw:["btw","btwnr","vat","vatno","vatnumber"],bankname:["bankname","banknaam","bank"],bank:["accountno","accountnumber","iban","accountnoiban","rekeningnr","rekeningnummer","bankaccount","bankaccountno"],mail:["email","emailaddress"]};
+const CH=["Name","Contact person","Address","City","KvK","VAT no","Bank name","Account no (IBAN)","Email"];
+const CAL={name:["name","naam","company","bedrijf","bedrijfsnaam"],person:["contactperson","contactpersoon","person","persoon","contact"],addr:["address","adres"],city:["city","plaats","postcodeplaats","postcodecity"],kvk:["kvk","kvknr","chamberofcommerce"],btw:["btw","btwnr","vat","vatno","vatnumber"],bankname:["bankname","banknaam","bank"],bank:["accountno","accountnumber","iban","accountnoiban","rekeningnr","rekeningnummer","bankaccount","bankaccountno"],mail:["email","emailaddress"]};
 $("ctpl").onclick=()=>{
- const ws=XLSX.utils.aoa_to_sheet([CH,["Y-M Allround bedrijf","Asterstraat 17","4904DG Oosterhout","84518227","NL003984279B37","ING","NL75 INGB 0674 7003 09",""]]);
+ const ws=XLSX.utils.aoa_to_sheet([CH,["Y-M Allround bedrijf","J. Jansen","Asterstraat 17","4904DG Oosterhout","84518227","NL003984279B37","ING","NL75 INGB 0674 7003 09",""]]);
  ws["!cols"]=CH.map(h=>({wch:Math.max(16,h.length+2)}));
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Companies");
  dl("Companies_template.xlsx",XLSX.write(wb,{type:"array",bookType:"xlsx"}))};
@@ -417,7 +417,7 @@ $("b_json").onclick=async()=>{const m=$("b_n");m.textContent="";
  try{const d=await api("backup");dl(`RMS_backup_${stamp()}.json`,JSON.stringify(d,null,1));m.textContent=`${d.companies.length} bedrijven / companies, ${d.invoices.length} facturen / invoices ✓`}catch(e){m.textContent=e.message}};
 $("b_xlsx").onclick=async()=>{const m=$("b_n");m.textContent="";
  try{const d=await api("backup");
-  const cs=d.companies.map(c=>({Name:c.name,Address:c.addr,City:c.city,KvK:c.kvk,"VAT no":c.btw,"Bank name":c.bankname||"","Account no (IBAN)":c.bank||"",Email:c.mail||""}));
+  const cs=d.companies.map(c=>({Name:c.name,"Contact person":c.person||"",Address:c.addr,City:c.city,KvK:c.kvk,"VAT no":c.btw,"Bank name":c.bankname||"","Account no (IBAN)":c.bank||"",Email:c.mail||""}));
   const ins=[];d.invoices.forEach(i=>(i.rows.length?i.rows:[{d:"",t:0}]).forEach(r=>ins.push({"Invoice ID":i.nr,"Invoice date":i.date,"Due date":i.due||"",Supplier:i.van&&i.van.name||"","Bill to":i.aan&&i.aan.name||"",Description:r.d,Total:r.t,"Created by":i.createdByName||""})));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(cs),"Companies");XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(ins),"Invoices");
