@@ -80,7 +80,8 @@ button.p{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:60
 
 <section><h2>Factuur / Invoice</h2><div class="g">
 <label>Factuurdatum / Invoice date<input id="f_date" type="date"></label>
-<label>Vervaldatum / Due date<input id="f_due" type="date"></label></div></section>
+<label>Vervaldatum / Due date<input id="f_due" type="date"></label>
+<label>Bestandsnaam / File name (optioneel / optional)<input id="f_file" placeholder="bijv. Factuur Jan 2026" autocomplete="off"></label></div></section>
 
 <section><h2>Regels / Line items</h2><div id="rows"></div>
 <button id="add" type="button">+ Regel toevoegen / Add line</button>
@@ -290,7 +291,9 @@ $("save").onclick=async()=>{
  try{const inv=cur();
   if(!inv.vanId)throw new Error("Kies eerst een opgeslagen leverancier / Choose a saved supplier first.");
   if(!inv.date)throw new Error("Vul een factuurdatum in / Enter an invoice date.");
-  await persist([inv]);dl(`Factuur_${fn(inv.van.name)}_${inv.date}.pdf`,build(inv).output("arraybuffer"));
+  await persist([inv]);
+  const custom=$("f_file").value.replace(/\.pdf$/i,"").replace(/[\\\/:*?"<>|]+/g,"_").trim();
+  dl((custom||`Factuur_${fn(inv.van.name)}_${inv.date}`)+".pdf",build(inv).output("arraybuffer"));$("f_file").value="";
   m.textContent="Opgeslagen en gedownload / Saved & downloaded ✓"}catch(e){m.textContent=e.message}};
 
 /* ---------- Excel ---------- */
