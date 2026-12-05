@@ -55,7 +55,7 @@ const clean = (b, keys) => {
   return o;
 };
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 60);
-const CF = ["name", "addr", "city", "kvk", "btw", "bankname", "bank", "mail"];
+const CF = ["name", "person", "addr", "city", "kvk", "btw", "bankname", "bank", "mail"];
 
 async function auth(req) {
   const m = (req.headers.get("cookie") || "").match(/(?:^|; )rms_session=([^;]+)/);
