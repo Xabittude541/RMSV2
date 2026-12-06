@@ -193,11 +193,11 @@ async function invoices(req, u, id) {
       if (ex && !canCo(u, ex.vanId)) return err(403, "No access to the existing invoice.");
       const rows = (Array.isArray(i.rows) ? i.rows : []).slice(0, 100).map((r) => ({
         d: String(r.d ?? "").trim().slice(0, 300),
-        t: Number(String(r.t ?? 0).replace(",", ".")) || 0,
+        t: String(r.t ?? "").trim() === "" ? null : Number(String(r.t).replace(",", ".")) || 0,
       }));
       const now = new Date().toISOString();
       const doc = {
-        id: key, nr, date: String(i.date || "").slice(0, 10), due: String(i.due || "").slice(0, 10), vanId: i.vanId, van,
+        id: key, nr, date: String(i.date || "").slice(0, 10), due: String(i.due || "").slice(0, 10), week: String(i.week || "").trim().slice(0, 40), vanId: i.vanId, van,
         aan: clean(i.aan || {}, CF), rows, total: rows.reduce((s, r) => s + r.t, 0),
         createdBy: ex?.createdBy || u.id, createdByName: ex?.createdByName || u.name,
         createdAt: ex?.createdAt || now, updatedAt: now, updatedBy: u.id, updatedByName: u.name,
@@ -283,9 +283,9 @@ async function restoreData(u, b) {
   });
   await many(is, async (x) => {
     if (!x || typeof x.id !== "string" || !/^[\w-]{1,64}$/.test(x.id) || !x.vanId) return;
-    const rows = (Array.isArray(x.rows) ? x.rows : []).slice(0, 100).map((r) => ({ d: String(r.d ?? "").slice(0, 300), t: Number(r.t) || 0 }));
+    const rows = (Array.isArray(x.rows) ? x.rows : []).slice(0, 100).map((r) => ({ d: String(r.d ?? "").slice(0, 300), t: r.t == null || r.t === "" ? null : Number(r.t) || 0 }));
     await put("invoices/" + x.id, {
-      id: x.id, nr: String(x.nr || x.id).slice(0, 40), date: String(x.date || "").slice(0, 10), due: String(x.due || "").slice(0, 10),
+      id: x.id, nr: String(x.nr || x.id).slice(0, 40), date: String(x.date || "").slice(0, 10), due: String(x.due || "").slice(0, 10), week: String(x.week || "").slice(0, 40),
       vanId: String(x.vanId), van: { ...clean(x.van || {}, CF), id: String((x.van && x.van.id) || x.vanId) }, aan: clean(x.aan || {}, CF),
       rows, total: rows.reduce((s, r) => s + r.t, 0),
       createdBy: String(x.createdBy || u.id).slice(0, 40), createdByName: String(x.createdByName || u.name).slice(0, 80),
