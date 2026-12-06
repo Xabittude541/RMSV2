@@ -1,5 +1,6 @@
 import { getStore } from "@netlify/blobs";
 import crypto from "node:crypto";
+import { takeSnapshot } from "../lib/snap.mjs";
 
 export const config = { path: "/api/*" };
 
@@ -99,12 +100,14 @@ async function companies(req, u, id) {
   }
   if (req.method === "DELETE") {
     if (u.role !== "superadmin") return err(403, "Only the superadmin can delete companies.");
+    await takeSnapshot("before-delete-company", 10);
     await store().delete("companies/" + id);
     return J(200, { ok: true });
   }
   if (!isMgr(u)) return err(403, "Not allowed.");
   if (req.method === "POST" && id === "import") {
     const ib = await req.json().catch(() => ({}));
+    await takeSnapshot("before-import", 10);
     const items = (Array.isArray(ib.companies) ? ib.companies : []).slice(0, 500);
     const all = await list("companies/");
     const nkey = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -166,6 +169,7 @@ async function invoices(req, u, id) {
   }
   if (req.method === "DELETE") {
     if (u.role !== "superadmin") return err(403, "Only the superadmin can delete invoices.");
+    await takeSnapshot("before-delete-invoice", 10);
     await store().delete("invoices/" + id);
     return J(200, { ok: true });
   }
@@ -182,7 +186,10 @@ async function invoices(req, u, id) {
       if (!van) return err(400, "Supplier not found.");
       const key = slug(nr);
       const ex = await get("invoices/" + key);
-      if (ex && !overwrite) { duplicates.push(nr); continue; }
+      if (i.edit) {
+        if (!ex) return err(404, "Invoice to edit was not found.");
+        if (!isMgr(u) && ex.createdBy !== u.id) return err(403, "You can only edit your own invoices.");
+      } else if (ex && !overwrite) { duplicates.push(nr); continue; }
       if (ex && !canCo(u, ex.vanId)) return err(403, "No access to the existing invoice.");
       const rows = (Array.isArray(i.rows) ? i.rows : []).slice(0, 100).map((r) => ({
         d: String(r.d ?? "").trim().slice(0, 300),
@@ -193,7 +200,7 @@ async function invoices(req, u, id) {
         id: key, nr, date: String(i.date || "").slice(0, 10), due: String(i.due || "").slice(0, 10), vanId: i.vanId, van,
         aan: clean(i.aan || {}, CF), rows, total: rows.reduce((s, r) => s + r.t, 0),
         createdBy: ex?.createdBy || u.id, createdByName: ex?.createdByName || u.name,
-        createdAt: ex?.createdAt || now, updatedAt: now,
+        createdAt: ex?.createdAt || now, updatedAt: now, updatedBy: u.id, updatedByName: u.name,
       };
       await put("invoices/" + key, doc);
       saved.push(nr);
@@ -259,7 +266,36 @@ async function users(req, u, id) {
   return err(405, "Method not allowed.");
 }
 
-/* ---------- backup / restore (superadmin only) ---------- */
+/* ---------- backup / restore / snapshots (superadmin only) ---------- */
+async function restoreData(u, b) {
+  const cs = (Array.isArray(b.companies) ? b.companies : []).slice(0, 2000);
+  const is = (Array.isArray(b.invoices) ? b.invoices : []).slice(0, 20000);
+  const blank = Object.fromEntries(CF.map((k) => [k, ""]));
+  const now = new Date().toISOString();
+  let c = 0, i = 0;
+  const many = async (arr, fn) => { for (let k = 0; k < arr.length; k += 25) await Promise.all(arr.slice(k, k + 25).map(fn)); };
+  await many(cs, async (x) => {
+    if (!x || typeof x.id !== "string" || !/^[\w-]{8,64}$/.test(x.id)) return;
+    const o = clean(x, CF);
+    if (!o.name) return;
+    await put("companies/" + x.id, { id: x.id, ...blank, ...o, createdAt: String(x.createdAt || now), updatedAt: now });
+    c++;
+  });
+  await many(is, async (x) => {
+    if (!x || typeof x.id !== "string" || !/^[\w-]{1,64}$/.test(x.id) || !x.vanId) return;
+    const rows = (Array.isArray(x.rows) ? x.rows : []).slice(0, 100).map((r) => ({ d: String(r.d ?? "").slice(0, 300), t: Number(r.t) || 0 }));
+    await put("invoices/" + x.id, {
+      id: x.id, nr: String(x.nr || x.id).slice(0, 40), date: String(x.date || "").slice(0, 10), due: String(x.due || "").slice(0, 10),
+      vanId: String(x.vanId), van: { ...clean(x.van || {}, CF), id: String((x.van && x.van.id) || x.vanId) }, aan: clean(x.aan || {}, CF),
+      rows, total: rows.reduce((s, r) => s + r.t, 0),
+      createdBy: String(x.createdBy || u.id).slice(0, 40), createdByName: String(x.createdByName || u.name).slice(0, 80),
+      createdAt: String(x.createdAt || now), updatedAt: now,
+    });
+    i++;
+  });
+  return { companies: c, invoices: i };
+}
+
 async function backupRoute(req, u, a) {
   if (u.role !== "superadmin") return err(403, "Superadmin only.");
   if (a === "backup" && req.method === "GET") {
@@ -268,32 +304,34 @@ async function backupRoute(req, u, a) {
   }
   if (a === "restore" && req.method === "POST") {
     const b = await req.json().catch(() => ({}));
-    const cs = (Array.isArray(b.companies) ? b.companies : []).slice(0, 2000);
-    const is = (Array.isArray(b.invoices) ? b.invoices : []).slice(0, 20000);
-    const blank = Object.fromEntries(CF.map((k) => [k, ""]));
-    const now = new Date().toISOString();
-    let c = 0, i = 0;
-    const many = async (arr, fn) => { for (let k = 0; k < arr.length; k += 25) await Promise.all(arr.slice(k, k + 25).map(fn)); };
-    await many(cs, async (x) => {
-      if (!x || typeof x.id !== "string" || !/^[\w-]{8,64}$/.test(x.id)) return;
-      const o = clean(x, CF);
-      if (!o.name) return;
-      await put("companies/" + x.id, { id: x.id, ...blank, ...o, createdAt: String(x.createdAt || now), updatedAt: now });
-      c++;
-    });
-    await many(is, async (x) => {
-      if (!x || typeof x.id !== "string" || !/^[\w-]{1,64}$/.test(x.id) || !x.vanId) return;
-      const rows = (Array.isArray(x.rows) ? x.rows : []).slice(0, 100).map((r) => ({ d: String(r.d ?? "").slice(0, 300), t: Number(r.t) || 0 }));
-      await put("invoices/" + x.id, {
-        id: x.id, nr: String(x.nr || x.id).slice(0, 40), date: String(x.date || "").slice(0, 10), due: String(x.due || "").slice(0, 10),
-        vanId: String(x.vanId), van: { ...clean(x.van || {}, CF), id: String((x.van && x.van.id) || x.vanId) }, aan: clean(x.aan || {}, CF),
-        rows, total: rows.reduce((s, r) => s + r.t, 0),
-        createdBy: String(x.createdBy || u.id).slice(0, 40), createdByName: String(x.createdByName || u.name).slice(0, 80),
-        createdAt: String(x.createdAt || now), updatedAt: now,
-      });
-      i++;
-    });
-    return J(200, { companies: c, invoices: i });
+    await takeSnapshot("before-restore");
+    return J(200, await restoreData(u, b));
+  }
+  return err(405, "Method not allowed.");
+}
+
+async function snapshotsRoute(req, u, id, sub) {
+  if (u.role !== "superadmin") return err(403, "Superadmin only.");
+  if (!id) {
+    if (req.method === "GET") {
+      const m = (await list("backupmeta/")).sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)));
+      return J(200, { snapshots: m });
+    }
+    if (req.method === "POST") return J(200, { snapshot: await takeSnapshot("manual:" + u.id) });
+    return err(405, "Method not allowed.");
+  }
+  if (!/^[\w-]{10,60}$/.test(id)) return err(400, "Bad id.");
+  const snap = await get("backups/" + id);
+  if (!snap) return err(404, "Snapshot not found.");
+  if (req.method === "GET" && !sub) return J(200, snap);
+  if (req.method === "POST" && sub === "restore") {
+    await takeSnapshot("before-restore");
+    return J(200, await restoreData(u, snap));
+  }
+  if (req.method === "DELETE" && !sub) {
+    await store().delete("backups/" + id);
+    await store().delete("backupmeta/" + id);
+    return J(200, { ok: true });
   }
   return err(405, "Method not allowed.");
 }
@@ -302,7 +340,7 @@ async function backupRoute(req, u, a) {
 export default async (req) => {
   try {
     const path = new URL(req.url).pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
-    const [a, id] = path;
+    const [a, id, sub] = path;
     if (req.method !== "GET" && req.headers.get("x-requested-with") !== "rms") return err(403, "Forbidden.");
     if (a === "login" && req.method === "POST") return await login(req);
     if (a === "logout") return J(200, { ok: true }, { "set-cookie": `${COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0` });
@@ -321,6 +359,7 @@ export default async (req) => {
     if (a === "invoices") return await invoices(req, u, id);
     if (a === "users") return await users(req, u, id);
     if (a === "backup" || a === "restore") return await backupRoute(req, u, a);
+    if (a === "snapshots") return await snapshotsRoute(req, u, id, sub);
     return err(404, "Not found.");
   } catch (e) {
     return err(500, e.message || "Server error");
