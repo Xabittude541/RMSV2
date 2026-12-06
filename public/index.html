@@ -35,6 +35,11 @@ button.p{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:60
 .tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}.tabs button.on{background:var(--btn);color:#fff;border-color:var(--btn)}
 .grp{margin:14px 0 6px;color:var(--ac)}
 .inv-item{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);margin-bottom:6px}
+.banner{background:#fff7e6;border:1px solid var(--or);color:#7a4a00;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:14px}.banner button{margin-left:8px;padding:5px 10px}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}.vc{border:1px solid var(--bd);border-radius:10px;padding:10px;background:var(--bg)}
+.vt{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--or);margin-bottom:6px}.vr{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:2px 0}.vr span{color:var(--mut)}.vr b{text-align:right;overflow-wrap:anywhere}
+.vtab{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}.vtab td,.vtab th{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left}.vtab td:last-child,.vtab th:last-child{text-align:right}
+input:disabled{opacity:.75;cursor:not-allowed}
 #login{max-width:380px;margin:40px auto}
 </style>
 </head>
@@ -62,13 +67,16 @@ button.p{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:60
 </nav>
 
 <div id="t_inv">
+<div id="edit_banner" class="banner" hidden></div>
 <section><h2>Van (leverancier) / From (supplier)</h2>
 <input id="v_q" placeholder="🔍 Zoek bedrijf / Search company (naam, persoon, KvK, BTW, plaats)" autocomplete="off" style="margin:0 0 8px"><select id="v_sel"></select><div class="g" id="g_v"></div>
+<button id="v_edit" type="button" style="margin-top:8px" hidden>✎ Bewerken / Edit</button>
 <div class="bar mgr"><button class="s" id="v_save" type="button">Opslaan / Save company</button><button id="v_new" type="button">Nieuw / New</button><button class="sa" id="v_del" type="button">Verwijderen / Delete</button></div>
 <div class="n" id="n_v"></div></section>
 
 <section><h2>Factuur aan / Bill to</h2>
 <input id="a_q" placeholder="🔍 Zoek bedrijf / Search company (naam, persoon, KvK, BTW, plaats)" autocomplete="off" style="margin:0 0 8px"><select id="a_sel"></select><div class="g" id="g_a"></div>
+<button id="a_edit" type="button" style="margin-top:8px" hidden>✎ Bewerken / Edit</button>
 <div class="bar mgr"><button class="s" id="a_save" type="button">Opslaan / Save company</button><button id="a_new" type="button">Nieuw / New</button><button class="sa" id="a_del" type="button">Verwijderen / Delete</button></div>
 <div class="n" id="n_a">Wijzigingen werken direct in de factuur / Changes apply to the invoice right away.</div></section>
 
@@ -98,9 +106,11 @@ button.p{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:60
 </div>
 
 <div id="t_his" hidden>
-<section><h2>Opgeslagen facturen / Saved invoices</h2>
+<section id="h_main"><h2>Opgeslagen facturen / Saved invoices</h2>
 <div class="g"><select id="h_c"></select><input id="h_q" placeholder="Zoek / Search (nr, company)"></div>
 <div id="h_list" style="margin-top:10px"></div><div class="n" id="h_n"></div></section>
+<section id="h_view" hidden><h2>Factuur bekijken / View invoice</h2><div id="h_vbody"></div>
+<div class="bar"><button class="s" id="hv_edit" type="button">✎ Bewerken / Edit</button><button id="hv_pdf" type="button">PDF downloaden / Download PDF</button><button id="hv_close" type="button">Sluiten / Close</button></div></section>
 </div>
 
 <div id="t_usr" hidden>
@@ -128,6 +138,10 @@ button.p{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:60
 <input id="b_file" type="file" accept=".json,application/json">
 <div class="bar"><button id="b_restore" type="button">Herstellen / Restore</button></div>
 <div class="n" id="b_n"></div></section>
+<section><h2>Automatische back-ups / Automatic backups</h2>
+<p class="mut" style="margin:0 0 10px">Elke nacht wordt automatisch een back-up gemaakt van bedrijven en facturen (laatste 60 bewaard), en ook vóór elke herstelactie of verwijdering. / A backup of companies and invoices is made automatically every night (last 60 kept), and also before any restore or delete.</p>
+<div class="bar"><button class="s" id="s_now" type="button">Nu back-up maken / Back up now</button><button id="s_ref" type="button">Vernieuwen / Refresh</button></div>
+<div id="s_list" style="margin-top:10px"></div><div class="n" id="s_n"></div></section>
 </div>
 </div>
 </main>
@@ -161,7 +175,7 @@ async function showApp(u){
  ["v_bank","v_bankname"].forEach(i=>{$(i).disabled=!seesBank();$(i).placeholder=seesBank()?"":"••••••"});
  await loadCo();
  $("v_q").value="";$("a_q").value="";fillSel("v","");fillSel("a","");["v","a"].forEach(p=>fillCo(p,null));
- rows=[{d:"",t:""}];render();$("f_date").value=new Date().toISOString().slice(0,10);dueTouched=false;setDue();
+ rows=[{d:"",t:""}];render();$("f_date").value=new Date().toISOString().slice(0,10);dueTouched=false;setDue();editInv=null;setBanner();
  tab("inv")}
 $("l_go").onclick=async()=>{
  $("l_n").textContent="";
@@ -172,8 +186,8 @@ document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>tab(b.dataset
 function tab(t){
  document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
  ["inv","his","usr","bak"].forEach(x=>$("t_"+x).hidden=x!==t);
- if(t==="his")loadHis().catch(e=>$("h_n").textContent=e.message);
- if(t==="usr")loadU().catch(e=>$("u_n").textContent=e.message)}
+ closeView();if(t==="his")loadHis().catch(e=>$("h_n").textContent=e.message);
+ if(t==="bak")loadSnaps().catch(e=>$("s_n").textContent=e.message);if(t==="usr")loadU().catch(e=>$("u_n").textContent=e.message)}
 
 /* ---------- companies ---------- */
 async function loadCo(){COMP=(await api("companies")).companies}
@@ -185,19 +199,24 @@ function fillSel(p,id){const s=$(p+"_sel"),q=nz($(p+"_q").value);
 ["v","a"].forEach(p=>{
  $(p+"_q").addEventListener("input",()=>fillSel(p,$(p+"_sel").value));
  $(p+"_q").addEventListener("keydown",e=>{if(e.key!=="Enter")return;const o=[...$(p+"_sel").options].filter(x=>x.value);if(o.length===1){$(p+"_sel").value=o[0].value;$(p+"_sel").onchange()}})});
-function fillCo(p,c){FIELDS[p].forEach(k=>$(`${p}_${k}`).value=(c&&c[k])||"")}
+const editing={v:false,a:false};
+function lock(p){const has=!!$(p+"_sel").value,locked=has&&!editing[p];
+ FIELDS[p].forEach(k=>{const el=$(`${p}_${k}`);el.disabled=locked||((k==="bank"||k==="bankname")&&!seesBank())});
+ $(p+"_edit").hidden=!has||editing[p]}
+function fillCo(p,c){FIELDS[p].forEach(k=>$(`${p}_${k}`).value=(c&&c[k])||"");lock(p)}
 function co(p){const base=COMP.find(c=>c.id===$(p+"_sel").value)||{},o={};
  ALLK.forEach(k=>{const el=$(`${p}_${k}`);o[k]=el?el.value.trim():(base[k]||"")});return o}
 function note(p,t){const n=$("n_"+p);n.textContent=t;setTimeout(()=>{if(n.textContent===t)n.textContent=""},4000)}
 ["v","a"].forEach(p=>{
- $(p+"_sel").onchange=()=>fillCo(p,COMP.find(c=>c.id===$(p+"_sel").value));
+ $(p+"_sel").onchange=()=>{editing[p]=false;fillCo(p,COMP.find(c=>c.id===$(p+"_sel").value))};
  $(p+"_save").onclick=async()=>{
   const o=co(p);if(!o.name)return note(p,"Vul een naam in / Enter a name");
   const id=$(p+"_sel").value;
   try{const r=id?await api("companies/"+id,"PUT",o):await api("companies","POST",o);
    const cur={v:$("v_sel").value,a:$("a_sel").value};cur[p]=r.company.id;
-   await loadCo();fillSel("v",cur.v);fillSel("a",cur.a);note(p,"Opgeslagen / Saved ✓")}catch(e){note(p,e.message)}};
- $(p+"_new").onclick=()=>{$(p+"_sel").value="";fillCo(p,null)};
+   await loadCo();fillSel("v",cur.v);fillSel("a",cur.a);editing[p]=false;lock("v");lock("a");note(p,"Opgeslagen / Saved ✓")}catch(e){note(p,e.message)}};
+ $(p+"_new").onclick=()=>{editing[p]=false;$(p+"_sel").value="";fillCo(p,null)};
+ $(p+"_edit").onclick=()=>{editing[p]=true;lock(p)};
  let armed=false;
  $(p+"_del").onclick=async function(){
   const id=$(p+"_sel").value;if(!id)return note(p,"Kies eerst een bedrijf / Select a company first");
@@ -274,7 +293,7 @@ function dl(name,data){const a=document.createElement("a");a.href=URL.createObje
 
 /* ---------- save invoice (server) + PDF ---------- */
 async function persist(list){
- const body=list.map(i=>({nr:i.nr,date:i.date,due:i.due,vanId:i.vanId,aan:i.aan,rows:i.rows}));
+ const body=list.map(i=>({nr:i.nr,edit:i.edit,date:i.date,due:i.due,vanId:i.vanId,aan:i.aan,rows:i.rows}));
  const r=await api("invoices","POST",{invoices:body});
  if(r.duplicates.length){
   if(!isMgr())throw new Error("Factuurnummer bestaat al / Number already exists: "+r.duplicates.join(", "));
@@ -285,16 +304,19 @@ const addDays=(s,n)=>{const d=new Date(s+"T12:00:00Z");d.setUTCDate(d.getUTCDate
 const fn=s=>String(s||"factuur").replace(/[^a-z0-9]+/gi,"_").replace(/^_|_$/g,"");
 function setDue(){if(!dueTouched&&$("f_date").value)$("f_due").value=addDays($("f_date").value,14)}
 $("f_date").addEventListener("input",setDue);$("f_due").addEventListener("input",()=>{dueTouched=true});
-const cur=()=>({nr:"",date:$("f_date").value,due:$("f_due").value,vanId:$("v_sel").value,van:co("v"),aan:co("a"),rows:rows.map(r=>({d:r.d,t:r.t}))});
+let editInv=null;
+function setBanner(){const b=$("edit_banner");b.hidden=!editInv;if(editInv)b.innerHTML=`✎ Je bewerkt factuur / Editing invoice <b>${esc(editInv.nr)}</b> — opslaan werkt dezelfde factuur bij, er komt geen nieuwe bij / saving updates this same invoice, no new one is created. <button id="edit_cancel" type="button">Annuleren / Cancel</button>`}
+$("edit_banner").onclick=e=>{if(e.target.id==="edit_cancel"){editInv=null;editing.v=editing.a=false;fillSel("v","");fillSel("a","");fillCo("v",null);fillCo("a",null);rows=[{d:"",t:""}];render();$("f_date").value=new Date().toISOString().slice(0,10);dueTouched=false;setDue();setBanner()}};
+const cur=()=>({nr:editInv?editInv.nr:"",edit:!!editInv,date:$("f_date").value,due:$("f_due").value,vanId:$("v_sel").value,van:co("v"),aan:co("a"),rows:rows.map(r=>({d:r.d,t:r.t}))});
 $("save").onclick=async()=>{
  const m=$("msg");m.textContent="";
  try{const inv=cur();
   if(!inv.vanId)throw new Error("Kies eerst een opgeslagen leverancier / Choose a saved supplier first.");
   if(!inv.date)throw new Error("Vul een factuurdatum in / Enter an invoice date.");
-  await persist([inv]);
+  await persist([inv]);const wasEdit=!!inv.edit;if(wasEdit){editInv=null;setBanner()}
   const custom=$("f_file").value.replace(/\.pdf$/i,"").replace(/[\\\/:*?"<>|]+/g,"_").trim();
   dl((custom||`Factuur_${fn(inv.van.name)}_${inv.date}`)+".pdf",build(inv).output("arraybuffer"));$("f_file").value="";
-  m.textContent="Opgeslagen en gedownload / Saved & downloaded ✓"}catch(e){m.textContent=e.message}};
+  m.textContent=wasEdit?"Bijgewerkt (geen nieuwe factuur) / Updated, no new invoice ✓":"Opgeslagen en gedownload / Saved & downloaded ✓"}catch(e){m.textContent=e.message}};
 
 /* ---------- Excel ---------- */
 const HDR=["Invoice number","Invoice date","Due date","Supplier","Bill to","Description","Total"];
@@ -360,18 +382,58 @@ async function loadHis(){
  HIS=d.invoices;const g=new Map();
  HIS.forEach(i=>{const k=i.van&&i.van.name||"?";if(!g.has(k))g.set(k,[]);g.get(k).push(i)});
  $("h_list").innerHTML=HIS.length?[...g].map(([k,a])=>`<div class="grp"><b>${esc(k)}</b> <span class="mut">(${a.length})</span></div>`+a.map(i=>
-  `<div class="inv-item"><div><b>${esc(i.nr)}</b> · ${esc(dmy(i.date))} · ${esc(i.aan&&i.aan.name||"")} · ${eur(i.total)}<br><span class="mut">${esc(i.createdByName||"")}</span></div><div class="bar" style="margin:0"><button data-a="pdf" data-id="${esc(i.id)}">PDF</button>${isGen()?`<button data-a="load" data-id="${esc(i.id)}">Laden / Load</button>`:""}${isSA()?`<button data-a="del" data-id="${esc(i.id)}">✕</button>`:""}</div></div>`).join("")).join(""):'<div class="n">Geen facturen / No invoices.</div>'}
+  `<div class="inv-item"><div><b>${esc(i.nr)}</b> · ${esc(dmy(i.date))} · ${esc(i.aan&&i.aan.name||"")} · ${eur(i.total)}<br><span class="mut">${esc(i.createdByName||"")}</span></div><div class="bar" style="margin:0"><button class="s" data-a="view" data-id="${esc(i.id)}">Bekijken / View</button><button data-a="pdf" data-id="${esc(i.id)}">PDF ⬇</button>${isSA()?`<button data-a="del" data-id="${esc(i.id)}">✕</button>`:""}</div></div>`).join("")).join(""):'<div class="n">Geen facturen / No invoices.</div>'}
 $("h_c").onchange=()=>loadHis().catch(e=>$("h_n").textContent=e.message);
 let ht;$("h_q").oninput=()=>{clearTimeout(ht);ht=setTimeout(()=>loadHis().catch(e=>$("h_n").textContent=e.message),300)};
 $("h_list").onclick=async e=>{
  const b=e.target.closest("button");if(!b)return;const i=HIS.find(x=>x.id===b.dataset.id);if(!i)return;
  try{
   if(b.dataset.a==="pdf")dl(`Factuur_${i.nr}.pdf`,build({nr:i.nr,date:i.date,due:i.due,van:i.van,aan:i.aan,rows:i.rows}).output("arraybuffer"));
-  if(b.dataset.a==="load"){
-   fillSel("v",i.vanId);fillCo("v",COMP.find(c=>c.id===i.vanId)||i.van);$("a_sel").value="";fillCo("a",i.aan);
-   $("f_date").value=i.date;$("f_due").value=i.due||"";dueTouched=true;rows=i.rows.map(r=>({d:r.d,t:String(r.t)}));render();tab("inv")}
+  if(b.dataset.a==="view")openView(i);
   if(b.dataset.a==="del"&&confirm("Factuur verwijderen / Delete invoice "+i.nr+"?")){await api("invoices/"+encodeURIComponent(i.id),"DELETE");await loadHis()}
  }catch(er){$("h_n").textContent=er.message}};
+
+/* ---------- view / edit invoice ---------- */
+let VIEW=null;
+function cardHtml(title,c){
+ const rs=[["Naam / Name",c.name],["Contactpersoon / Contact person",c.person],["Adres / Address",c.addr],["Plaats / City",c.city],["KvK",c.kvk],["BTW nr",c.btw],["E-mail",c.mail],["Rekening nr / Account no.",c.bank]].filter(r=>r[1]);
+ return `<div class="vc"><div class="vt">${title}</div>${rs.map(r=>`<div class="vr"><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join("")}</div>`}
+function openView(i){
+ VIEW=i;
+ $("h_vbody").innerHTML=`<div class="vgrid">${cardHtml("VAN / FROM",i.van||{})}${cardHtml("FACTUUR AAN / BILL TO",i.aan||{})}</div>
+ <div class="vgrid" style="margin-top:10px"><div class="vc"><div class="vr"><span>Factuurdatum / Invoice date</span><b>${esc(dmy(i.date))}</b></div><div class="vr"><span>Vervaldatum / Due date</span><b>${esc(dmy(i.due)||"-")}</b></div><div class="vr"><span>Referentie / Reference</span><b>${esc(i.nr)}</b></div></div>
+ <div class="vc"><div class="vr"><span>Aangemaakt door / Created by</span><b>${esc(i.createdByName||"")}</b></div><div class="vr"><span>Aangemaakt / Created</span><b>${esc(String(i.createdAt||"").replace("T"," ").slice(0,16))}</b></div>${i.updatedBy?`<div class="vr"><span>Bijgewerkt door / Updated by</span><b>${esc(i.updatedByName||i.updatedBy)}</b></div><div class="vr"><span>Bijgewerkt / Updated</span><b>${esc(String(i.updatedAt||"").replace("T"," ").slice(0,16))}</b></div>`:""}</div></div>
+ <table class="vtab"><tr><th>Omschrijving / Description</th><th>Totaal / Total</th></tr>${i.rows.map(r=>`<tr><td>${esc(r.d)}</td><td>${eur(r.t)}</td></tr>`).join("")}<tr><td><b>Totaal te betalen / Total payable</b></td><td><b>${eur(i.total)}</b></td></tr></table>`;
+ $("hv_edit").hidden=!(isGen()&&(isMgr()||i.createdBy===ME.id));
+ $("h_main").hidden=true;$("h_view").hidden=false}
+function closeView(){VIEW=null;$("h_view").hidden=true;$("h_main").hidden=false}
+$("hv_close").onclick=closeView;
+$("hv_pdf").onclick=()=>{const i=VIEW;if(i)dl(`Factuur_${i.nr}.pdf`,build({nr:i.nr,date:i.date,due:i.due,van:i.van,aan:i.aan,rows:i.rows}).output("arraybuffer"))};
+$("hv_edit").onclick=()=>{
+ const i=VIEW;if(!i)return;
+ editInv={nr:i.nr};
+ editing.v=false;editing.a=false;
+ fillSel("v",i.vanId);fillCo("v",COMP.find(c=>c.id===i.vanId)||i.van);
+ $("a_sel").value="";fillCo("a",i.aan);
+ $("f_date").value=i.date;$("f_due").value=i.due||"";dueTouched=true;
+ rows=i.rows.map(r=>({d:r.d,t:String(r.t)}));render();setBanner();closeView();tab("inv")};
+
+/* ---------- automatic backups (superadmin) ---------- */
+async function loadSnaps(){
+ const d=await api("snapshots");
+ $("s_list").innerHTML=d.snapshots.length?d.snapshots.map(s=>`<div class="inv-item"><div><b>${esc(String(s.createdAt).replace("T"," ").slice(0,16))}</b> <span class="mut">${esc(s.label||"")}</span><br><span class="mut">${s.companies} bedrijven / companies · ${s.invoices} facturen / invoices</span></div><div class="bar" style="margin:0"><button data-a="dl" data-id="${esc(s.id)}">⬇ JSON</button><button data-a="rs" data-id="${esc(s.id)}">Herstellen / Restore</button><button data-a="del" data-id="${esc(s.id)}">✕</button></div></div>`).join(""):'<div class="n">Nog geen back-ups / No backups yet.</div>'}
+$("s_ref").onclick=()=>loadSnaps().catch(e=>$("s_n").textContent=e.message);
+$("s_now").onclick=async()=>{const m=$("s_n");m.textContent="";try{await api("snapshots","POST",{});await loadSnaps();m.textContent="Back-up gemaakt / Backup created ✓"}catch(e){m.textContent=e.message}};
+$("s_list").onclick=async e=>{
+ const b=e.target.closest("button");if(!b)return;const id=b.dataset.id,m=$("s_n");m.textContent="";
+ try{
+  if(b.dataset.a==="dl"){const d=await api("snapshots/"+encodeURIComponent(id));dl(`RMS_backup_${id}.json`,JSON.stringify(d,null,1))}
+  if(b.dataset.a==="rs"&&confirm("Deze back-up herstellen? Een nieuwe back-up van de huidige gegevens wordt eerst gemaakt. / Restore this backup? A backup of the current data is made first.")){
+   m.textContent="Bezig… / Working…";const r=await api("snapshots/"+encodeURIComponent(id)+"/restore","POST",{});
+   const cur={v:$("v_sel").value,a:$("a_sel").value};await loadCo();fillSel("v",cur.v);fillSel("a",cur.a);await loadSnaps();
+   m.textContent=`Hersteld / Restored: ${r.companies} bedrijven / companies, ${r.invoices} facturen / invoices ✓`}
+  if(b.dataset.a==="del"&&confirm("Back-up verwijderen / Delete this backup?")){await api("snapshots/"+encodeURIComponent(id),"DELETE");await loadSnaps()}
+ }catch(er){m.textContent=er.message}};
 
 /* ---------- users (superadmin) ---------- */
 async function loadU(){USERS=(await api("users")).users;
