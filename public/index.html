@@ -176,7 +176,7 @@ async function showApp(u){
  ["v_bank","v_bankname"].forEach(i=>{$(i).disabled=!seesBank();$(i).placeholder=seesBank()?"":"••••••"});
  await loadCo();
  $("v_q").value="";$("a_q").value="";fillSel("v","");fillSel("a","");["v","a"].forEach(p=>fillCo(p,null));
- rows=[{d:"Factuurbedrag aanneemsom",t:""}];$("f_week").value="";render();$("f_date").value=new Date().toISOString().slice(0,10);dueTouched=false;setDue();editInv=null;setBanner();
+ rows=[{d:"Factuurbedrag aanneemsom",t:""}];$("f_week").value="";render();$("f_date").value=new Date().toISOString().slice(0,10);dueTouched=false;setDue();editInv=null;setBanner();fileTouched=false;setFileName();
  tab("inv")}
 $("l_go").onclick=async()=>{
  $("l_n").textContent="";
@@ -204,7 +204,7 @@ const editing={v:false,a:false};
 function lock(p){const has=!!$(p+"_sel").value,locked=has&&!editing[p];
  FIELDS[p].forEach(k=>{const el=$(`${p}_${k}`);el.disabled=locked||((k==="bank"||k==="bankname")&&!seesBank())});
  $(p+"_edit").hidden=!has||editing[p]}
-function fillCo(p,c){FIELDS[p].forEach(k=>$(`${p}_${k}`).value=(c&&c[k])||"");lock(p)}
+function fillCo(p,c){FIELDS[p].forEach(k=>$(`${p}_${k}`).value=(c&&c[k])||"");lock(p);setFileName()}
 function co(p){const base=COMP.find(c=>c.id===$(p+"_sel").value)||{},o={};
  ALLK.forEach(k=>{const el=$(`${p}_${k}`);o[k]=el?el.value.trim():(base[k]||"")});return o}
 function note(p,t){const n=$("n_"+p);n.textContent=t;setTimeout(()=>{if(n.textContent===t)n.textContent=""},4000)}
@@ -308,8 +308,13 @@ const fn=s=>String(s||"factuur").replace(/[^a-z0-9]+/gi,"_").replace(/^_|_$/g,""
 function setDue(){if(!dueTouched&&$("f_date").value)$("f_due").value=addDays($("f_date").value,14)}
 $("f_date").addEventListener("input",setDue);$("f_due").addEventListener("input",()=>{dueTouched=true});
 let editInv=null;
+let fileTouched=false;
+function autoName(){const sup=co("v").name;if(!sup)return"";const w=$("f_week").value.trim().replace(/[\\\/:*?"<>|]+/g,"-"),y=($("f_date").value||"").slice(0,4);return[sup,w?"week "+w:"",y].filter(Boolean).join(" ")}
+function setFileName(){if(!fileTouched)$("f_file").value=autoName()}
+["f_week","f_date","v_name"].forEach(i=>$(i).addEventListener("input",setFileName));
+$("f_file").addEventListener("input",()=>{fileTouched=$("f_file").value.trim()!==""});
 function setBanner(){const b=$("edit_banner");b.hidden=!editInv;if(editInv)b.innerHTML=`✎ Je bewerkt factuur / Editing invoice <b>${esc(editInv.nr)}</b> — opslaan werkt dezelfde factuur bij, er komt geen nieuwe bij / saving updates this same invoice, no new one is created. <button id="edit_cancel" type="button">Annuleren / Cancel</button>`}
-$("edit_banner").onclick=e=>{if(e.target.id==="edit_cancel"){editInv=null;editing.v=editing.a=false;fillSel("v","");fillSel("a","");fillCo("v",null);fillCo("a",null);rows=[{d:"Factuurbedrag aanneemsom",t:""}];$("f_week").value="";render();$("f_date").value=new Date().toISOString().slice(0,10);dueTouched=false;setDue();setBanner()}};
+$("edit_banner").onclick=e=>{if(e.target.id==="edit_cancel"){editInv=null;editing.v=editing.a=false;fillSel("v","");fillSel("a","");fillCo("v",null);fillCo("a",null);rows=[{d:"Factuurbedrag aanneemsom",t:""}];$("f_week").value="";render();$("f_date").value=new Date().toISOString().slice(0,10);dueTouched=false;setDue();fileTouched=false;setFileName();setBanner()}};
 const cur=()=>({nr:editInv?editInv.nr:"",edit:!!editInv,week:$("f_week").value.trim(),date:$("f_date").value,due:$("f_due").value,vanId:$("v_sel").value,van:co("v"),aan:co("a"),rows:rows.map(r=>({d:r.d,t:r.t}))});
 $("save").onclick=async()=>{
  const m=$("msg");m.textContent="";
@@ -318,7 +323,7 @@ $("save").onclick=async()=>{
   if(!inv.date)throw new Error("Vul een factuurdatum in / Enter an invoice date.");
   await persist([inv]);const wasEdit=!!inv.edit;if(wasEdit){editInv=null;setBanner()}
   const custom=$("f_file").value.replace(/\.pdf$/i,"").replace(/[\\\/:*?"<>|]+/g,"_").trim();
-  dl((custom||`Factuur_${fn(inv.van.name)}_${inv.date}`)+".pdf",build(inv).output("arraybuffer"));$("f_file").value="";
+  dl((custom||`Factuur_${fn(inv.van.name)}_${inv.date}`)+".pdf",build(inv).output("arraybuffer"));fileTouched=false;setFileName();
   m.textContent=wasEdit?"Bijgewerkt (geen nieuwe factuur) / Updated, no new invoice ✓":"Opgeslagen en gedownload / Saved & downloaded ✓"}catch(e){m.textContent=e.message}};
 
 /* ---------- Excel ---------- */
@@ -418,7 +423,7 @@ $("hv_edit").onclick=()=>{
  editing.v=false;editing.a=false;
  fillSel("v",i.vanId);fillCo("v",COMP.find(c=>c.id===i.vanId)||i.van);
  $("a_sel").value="";fillCo("a",i.aan);
- $("f_date").value=i.date;$("f_due").value=i.due||"";$("f_week").value=i.week||"";dueTouched=true;
+ $("f_date").value=i.date;$("f_due").value=i.due||"";$("f_week").value=i.week||"";dueTouched=true;fileTouched=false;setFileName();
  rows=i.rows.map(r=>({d:r.d,t:r.t==null?"":String(r.t)}));render();setBanner();closeView();tab("inv")};
 
 /* ---------- automatic backups (superadmin) ---------- */
