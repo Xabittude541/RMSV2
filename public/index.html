@@ -61,6 +61,7 @@ input:disabled{opacity:.75;cursor:not-allowed}
 <div id="app" hidden>
 <nav class="tabs">
  <button data-t="inv" class="on" type="button">Factuur / Invoice</button>
+ <button data-t="imp" id="tabI" type="button">Importeren / Import</button>
  <button data-t="his" type="button">Historie / History</button>
  <button data-t="usr" id="tabU" type="button" hidden>Gebruikers / Users</button>
  <button data-t="bak" id="tabB" type="button" hidden>Back-up / Backup</button>
@@ -80,11 +81,6 @@ input:disabled{opacity:.75;cursor:not-allowed}
 <div class="bar mgr"><button class="s" id="a_save" type="button">Opslaan / Save company</button><button id="a_new" type="button">Nieuw / New</button><button class="sa" id="a_del" type="button">Verwijderen / Delete</button></div>
 <div class="n" id="n_a">Wijzigingen werken direct in de factuur / Changes apply to the invoice right away.</div></section>
 
-<section class="mgr"><h2>Bedrijven importeren uit Excel / Import companies from Excel</h2>
-<p class="mut" style="margin:0 0 10px">Columns: Name, Contact person, Address, City, KvK, VAT no, Bank name, Account no (IBAN), Email. Existing companies (same name) are updated, new ones are added. / Bestaande bedrijven (zelfde naam) worden bijgewerkt, nieuwe toegevoegd.</p>
-<input id="cf" type="file" accept=".xlsx,.xls,.csv">
-<div class="bar"><button id="ctpl" type="button">Sjabloon / Template</button><button class="s" id="cgo" type="button">Importeren / Import</button></div>
-<div class="n" id="cn"></div></section>
 
 <section><h2>Factuur / Invoice</h2><div class="g">
 <label>Factuurdatum / Invoice date<input id="f_date" type="date"></label>
@@ -96,14 +92,23 @@ input:disabled{opacity:.75;cursor:not-allowed}
 <button id="add" type="button">+ Regel toevoegen / Add line</button>
 <div class="tot"><span>Totaal te betalen / Total payable</span><span id="total">€0</span></div></section>
 
+
+<button class="p gen" id="save" type="button">Opslaan &amp; PDF / Save &amp; PDF</button>
+<div class="n" id="msg"></div>
+</div>
+
+<div id="t_imp" hidden>
 <section class="gen"><h2>Excel import / Excel-import</h2>
-<p class="mut" style="margin:0 0 10px">Columns: Invoice number, Invoice date, Due date, Supplier, Bill to, Description, Total, Week (optional). Supplier and Bill to are dropdowns filled with your saved companies (download a fresh template after adding companies). Leave Bill to empty to use the "Factuur aan" form. / Leverancier en Factuur aan zijn keuzelijsten met je opgeslagen bedrijven.</p>
+<p class="mut" style="margin:0 0 10px">Columns: Invoice number, Invoice date, Due date, Supplier, Bill to, Description, Total, Week (optional). Supplier and Bill to are dropdowns filled with your saved companies (download a fresh template after adding companies). Leave Bill to empty to use the "Factuur aan" chosen on the Factuur tab. / Leverancier en Factuur aan zijn keuzelijsten met je opgeslagen bedrijven.</p>
 <input id="xf" type="file" accept=".xlsx,.xls,.csv">
 <div class="bar"><button id="tpl" type="button">Sjabloon / Template</button><button id="gen" type="button">Genereer facturen / Generate invoices</button></div>
 <div class="n" id="msg2"></div></section>
 
-<button class="p gen" id="save" type="button">Opslaan &amp; PDF / Save &amp; PDF</button>
-<div class="n" id="msg"></div>
+<section class="mgr"><h2>Bedrijven importeren uit Excel / Import companies from Excel</h2>
+<p class="mut" style="margin:0 0 10px">Columns: Name, Contact person, Address, City, KvK, VAT no, Bank name, Account no (IBAN), Email. Existing companies (same name) are updated, new ones are added. / Bestaande bedrijven (zelfde naam) worden bijgewerkt, nieuwe toegevoegd.</p>
+<input id="cf" type="file" accept=".xlsx,.xls,.csv">
+<div class="bar"><button id="ctpl" type="button">Sjabloon / Template</button><button class="s" id="cgo" type="button">Importeren / Import</button></div>
+<div class="n" id="cn"></div></section>
 </div>
 
 <div id="t_his" hidden>
@@ -169,7 +174,7 @@ async function showApp(u){
  ME=u;$("login").hidden=true;$("app").hidden=false;
  $("who").innerHTML=`<span>${esc(u.name)}</span><span class="badge">${esc(u.role)}</span><button id="lo" type="button">Uitloggen / Sign out</button>`;
  $("lo").onclick=async()=>{try{await api("logout","POST",{})}catch(e){}showLogin()};
- $("tabU").hidden=!isSA();$("tabB").hidden=!isSA();
+ $("tabU").hidden=!isSA();$("tabB").hidden=!isSA();$("tabI").hidden=!isGen();
  document.querySelectorAll(".mgr").forEach(e=>e.hidden=!isMgr());
  document.querySelectorAll(".sa").forEach(e=>e.hidden=!isSA());
  document.querySelectorAll(".gen").forEach(e=>e.hidden=!isGen());
@@ -186,7 +191,7 @@ $("l_p").addEventListener("keydown",e=>{if(e.key==="Enter")$("l_go").click()});
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.t));
 function tab(t){
  document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
- ["inv","his","usr","bak"].forEach(x=>$("t_"+x).hidden=x!==t);
+ ["inv","imp","his","usr","bak"].forEach(x=>$("t_"+x).hidden=x!==t);
  closeView();if(t==="his")loadHis().catch(e=>$("h_n").textContent=e.message);
  if(t==="bak")loadSnaps().catch(e=>$("s_n").textContent=e.message);if(t==="usr")loadU().catch(e=>$("u_n").textContent=e.message)}
 
