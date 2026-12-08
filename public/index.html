@@ -41,6 +41,10 @@ button.p{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:60
 .vtab{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}.vtab td,.vtab th{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left}.vtab td:last-child,.vtab th:last-child{text-align:right}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}.kpi{border:1px solid var(--bd);border-radius:10px;padding:10px;background:var(--bg)}.kpi small{display:block;color:var(--mut);font-size:12px}.kpi b{font-size:18px}.kpi.late b{color:#b42318}
 .scroll{overflow-x:auto}.dtab{width:100%;border-collapse:collapse;font-size:13px}.dtab td,.dtab th{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}.dtab td:first-child,.dtab th:first-child{text-align:left}
+.ccard{border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--bg);cursor:pointer}.chead{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.cnums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.cnums small{display:block;color:var(--mut);font-size:11px}.cnums b{font-size:15px;overflow-wrap:anywhere}
+.pbar{height:6px;background:var(--bd);border-radius:4px;margin:10px 0 8px;overflow:hidden}.pbar div{height:100%;background:#12b76a}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font-size:12px;border:1px solid var(--bd);border-radius:999px;padding:2px 8px;background:var(--card)}
 .mbar{height:8px;background:var(--or);border-radius:4px;min-width:1px}
 .pill{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bd);margin-left:6px;color:var(--tx)}.pill.ok{background:#d1fadf;color:#05603a}.pill.late{background:#fee4e2;color:#b42318}
 input:disabled{opacity:.75;cursor:not-allowed}
@@ -107,7 +111,7 @@ input:disabled{opacity:.75;cursor:not-allowed}
 <div class="g"><label>Jaar / Year<select id="d_y"></select></label><label>Bedrijf / Company<select id="d_c"></select></label></div>
 <div class="kpis" id="d_kpi"></div><div class="n" id="d_n"></div></section>
 <section><h2>Maand per maand / Month by month</h2><div class="scroll" id="d_month"></div></section>
-<section id="d_mx"><h2>Bedrijven per maand / Companies by month</h2><div class="scroll" id="d_matrix"></div></section>
+<section id="d_mx"><h2>Bedrijven / Companies — tik voor maandoverzicht / tap for monthly view</h2><div class="scroll" id="d_matrix"></div></section>
 <section><h2>Nog te betalen facturen / Invoices to be paid</h2><div id="d_open"></div></section>
 </div>
 
@@ -502,12 +506,15 @@ function renderDash(){
  const mx=Math.max(1,...MN.map((_,m)=>tot(mo(inv,m))));
  $("d_month").innerHTML=`<table class="dtab"><tr><th>Maand / Month</th><th>#</th><th>Ontvangen / Received</th><th>Betaald / Paid</th><th>Nog te betalen / To pay</th><th></th></tr>`+MN.map((n,m)=>{const a=mo(inv,m);return `<tr><td>${n}</td><td>${a.length}</td><td>${fm(tot(a))}</td><td>${fm(tot(a.filter(i=>i.paid)))}</td><td>${fm(tot(a.filter(i=>!i.paid)))}</td><td style="min-width:90px"><div class="mbar" style="width:${Math.round(tot(a)/mx*100)}%"></div></td></tr>`}).join("")+`<tr><td><b>Totaal / Total ${esc(y)}</b></td><td><b>${inv.length}</b></td><td><b>${fm(tot(inv))}</b></td><td><b>${fm(tot(paid))}</b></td><td><b>${fm(tot(open))}</b></td><td></td></tr></table>`;
  $("d_mx").hidden=!!c;
- if(!c){const g=new Map();inv.forEach(i=>{if(!g.has(i.vanId))g.set(i.vanId,{n:i.van&&i.van.name||"?",a:[]});g.get(i.vanId).a.push(i)});
-  const rs=[...g.values()].sort((p,q)=>p.n.localeCompare(q.n));
-  $("d_matrix").innerHTML=rs.length?`<table class="dtab"><tr><th>Bedrijf / Company</th>${MN.map(n=>`<th>${n}</th>`).join("")}<th>Totaal / Total</th><th>Nog te betalen / To pay</th></tr>`+rs.map(r=>`<tr><td>${esc(r.n)}</td>${MN.map((_,m)=>{const s=tot(mo(r.a,m));return `<td>${s?fm(s):"–"}</td>`}).join("")}<td><b>${fm(tot(r.a))}</b></td><td>${fm(tot(r.a.filter(i=>!i.paid)))}</td></tr>`).join("")+`</table>`:'<div class="n">Geen facturen / No invoices.</div>'}
+ if(!c){const g=new Map();inv.forEach(i=>{if(!g.has(i.vanId))g.set(i.vanId,{id:i.vanId,n:i.van&&i.van.name||"?",a:[]});g.get(i.vanId).a.push(i)});
+  const rs=[...g.values()].sort((p,q)=>tot(q.a)-tot(p.a));
+  $("d_matrix").innerHTML=rs.length?rs.map(r=>{const T=tot(r.a),P=tot(r.a.filter(i=>i.paid)),pc=T?Math.round(P/T*100):0;
+   const chips=MN.map((n,m)=>{const s=tot(mo(r.a,m));return s?`<span class="chip"><b>${n}</b> ${fm(s)}</span>`:""}).join("");
+   return `<div class="ccard" data-id="${esc(r.id)}"><div class="chead"><b>${esc(r.n)}</b><span class="mut">${r.a.length} facturen / invoices</span></div><div class="cnums"><div><small>Ontvangen / Received</small><b>${fm(T)}</b></div><div><small>Betaald / Paid</small><b>${fm(P)}</b></div><div><small>Nog te betalen / To pay</small><b>${fm(T-P)}</b></div></div><div class="pbar"><div style="width:${pc}%"></div></div><div class="chips">${chips}</div></div>`}).join(""):'<div class="n">Geen facturen / No invoices.</div>'}
  const ol=DASH.filter(i=>!i.paid&&(!c||i.vanId===c)).sort((p,q)=>String(p.due||"9999").localeCompare(String(q.due||"9999")));
  $("d_open").innerHTML=ol.length?ol.map(i=>`<div class="inv-item"><div><b>${esc(i.van&&i.van.name||"?")}</b> · ${esc(i.aan&&i.aan.name||"")}<br><span class="mut">${esc(dmy(i.date))} → ${esc(dmy(i.due)||"-")} · ${fm(i.total)}</span> ${badge(i)}</div><div class="bar" style="margin:0"><button class="s" data-id="${esc(i.id)}">Bekijken / View</button></div></div>`).join(""):'<div class="n">Alles betaald / Everything is paid ✓</div>'}
 $("d_y").onchange=renderDash;$("d_c").onchange=renderDash;
+$("d_matrix").onclick=e=>{const k=e.target.closest(".ccard");if(k){$("d_c").value=k.dataset.id;renderDash();window.scrollTo({top:0,behavior:"smooth"})}};
 $("d_open").onclick=e=>{const b=e.target.closest("button");if(!b)return;const i=DASH.find(x=>x.id===b.dataset.id);if(i){tab("his");openView(i)}};
 
 /* ---------- users (superadmin) ---------- */
