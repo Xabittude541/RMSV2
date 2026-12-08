@@ -39,6 +39,10 @@ button.p{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:60
 .vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}.vc{border:1px solid var(--bd);border-radius:10px;padding:10px;background:var(--bg)}
 .vt{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--or);margin-bottom:6px}.vr{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:2px 0}.vr span{color:var(--mut)}.vr b{text-align:right;overflow-wrap:anywhere}
 .vtab{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}.vtab td,.vtab th{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left}.vtab td:last-child,.vtab th:last-child{text-align:right}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}.kpi{border:1px solid var(--bd);border-radius:10px;padding:10px;background:var(--bg)}.kpi small{display:block;color:var(--mut);font-size:12px}.kpi b{font-size:18px}.kpi.late b{color:#b42318}
+.scroll{overflow-x:auto}.dtab{width:100%;border-collapse:collapse;font-size:13px}.dtab td,.dtab th{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}.dtab td:first-child,.dtab th:first-child{text-align:left}
+.mbar{height:8px;background:var(--or);border-radius:4px;min-width:1px}
+.pill{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bd);margin-left:6px;color:var(--tx)}.pill.ok{background:#d1fadf;color:#05603a}.pill.late{background:#fee4e2;color:#b42318}
 input:disabled{opacity:.75;cursor:not-allowed}
 #login{max-width:380px;margin:40px auto}
 </style>
@@ -61,6 +65,7 @@ input:disabled{opacity:.75;cursor:not-allowed}
 <div id="app" hidden>
 <nav class="tabs">
  <button data-t="inv" class="on" type="button">Factuur / Invoice</button>
+ <button data-t="dash" type="button">Dashboard</button>
  <button data-t="imp" id="tabI" type="button">Importeren / Import</button>
  <button data-t="his" type="button">Historie / History</button>
  <button data-t="usr" id="tabU" type="button" hidden>Gebruikers / Users</button>
@@ -97,6 +102,15 @@ input:disabled{opacity:.75;cursor:not-allowed}
 <div class="n" id="msg"></div>
 </div>
 
+<div id="t_dash" hidden>
+<section><h2>Dashboard</h2>
+<div class="g"><label>Jaar / Year<select id="d_y"></select></label><label>Bedrijf / Company<select id="d_c"></select></label></div>
+<div class="kpis" id="d_kpi"></div><div class="n" id="d_n"></div></section>
+<section><h2>Maand per maand / Month by month</h2><div class="scroll" id="d_month"></div></section>
+<section id="d_mx"><h2>Bedrijven per maand / Companies by month</h2><div class="scroll" id="d_matrix"></div></section>
+<section><h2>Openstaande facturen / Unpaid invoices</h2><div id="d_open"></div></section>
+</div>
+
 <div id="t_imp" hidden>
 <section class="gen"><h2>Excel import / Excel-import</h2>
 <p class="mut" style="margin:0 0 10px">Columns: Invoice number, Invoice date, Due date, Supplier, Bill to, Description, Total, Week (optional). Supplier and Bill to are dropdowns filled with your saved companies (download a fresh template after adding companies). Leave Bill to empty to use the "Factuur aan" chosen on the Factuur tab. / Leverancier en Factuur aan zijn keuzelijsten met je opgeslagen bedrijven.</p>
@@ -113,9 +127,11 @@ input:disabled{opacity:.75;cursor:not-allowed}
 
 <div id="t_his" hidden>
 <section id="h_main"><h2>Opgeslagen facturen / Saved invoices</h2>
-<div class="g"><select id="h_c"></select><input id="h_q" placeholder="Zoek / Search (nr, company)"></div>
+<div class="g"><select id="h_c"></select><select id="h_s"><option value="">Alle statussen / All statuses</option><option value="open">Open</option><option value="paid">Betaald / Paid</option><option value="late">Te laat / Overdue</option></select><input id="h_q" placeholder="Zoek / Search (nr, company)"></div>
 <div id="h_list" style="margin-top:10px"></div><div class="n" id="h_n"></div></section>
 <section id="h_view" hidden><h2>Factuur bekijken / View invoice</h2><div id="h_vbody"></div>
+<div id="hv_payctl" hidden style="margin-top:12px"><div class="g"><label>Betaald op / Paid on<input id="pay_date" type="date"></label><label>Notitie / Note (optioneel / optional)<input id="pay_note" placeholder="bijv. bankoverschrijving" autocomplete="off"></label></div>
+<div class="bar"><button class="s" id="hv_pay" type="button">✓ Betaling ontvangen / Mark as paid</button><button id="hv_unpay" type="button" hidden>Ongedaan maken / Undo payment</button></div><div class="n" id="hv_pn"></div></div>
 <div class="bar"><button class="s" id="hv_edit" type="button">✎ Bewerken / Edit</button><button id="hv_pdf" type="button">PDF downloaden / Download PDF</button><button id="hv_close" type="button">Sluiten / Close</button></div></section>
 </div>
 
@@ -191,8 +207,8 @@ $("l_p").addEventListener("keydown",e=>{if(e.key==="Enter")$("l_go").click()});
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.t));
 function tab(t){
  document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
- ["inv","imp","his","usr","bak"].forEach(x=>$("t_"+x).hidden=x!==t);
- closeView();if(t==="his")loadHis().catch(e=>$("h_n").textContent=e.message);
+ ["inv","dash","imp","his","usr","bak"].forEach(x=>$("t_"+x).hidden=x!==t);
+ closeView();if(t==="dash")loadDash().catch(e=>$("d_n").textContent=e.message);if(t==="his")loadHis().catch(e=>$("h_n").textContent=e.message);
  if(t==="bak")loadSnaps().catch(e=>$("s_n").textContent=e.message);if(t==="usr")loadU().catch(e=>$("u_n").textContent=e.message)}
 
 /* ---------- companies ---------- */
@@ -392,11 +408,12 @@ async function loadHis(){
  const s=$("h_c");
  if(s.dataset.n!==String(COMP.length)){const v=s.value;s.innerHTML='<option value="">Alle bedrijven / All companies</option>'+COMP.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");s.value=v;s.dataset.n=COMP.length}
  const d=await api(`invoices?company=${encodeURIComponent(s.value)}&q=${encodeURIComponent($("h_q").value.trim())}`);
- HIS=d.invoices;const g=new Map();
+ const sf=$("h_s").value;HIS=d.invoices.filter(i=>!sf||(sf==="paid"?i.paid:sf==="open"?!i.paid:isLate(i)));const g=new Map();
  HIS.forEach(i=>{const k=i.van&&i.van.name||"?";if(!g.has(k))g.set(k,[]);g.get(k).push(i)});
- $("h_list").innerHTML=HIS.length?[...g].map(([k,a])=>`<div class="grp"><b>${esc(k)}</b> <span class="mut">(${a.length})</span></div>`+a.map(i=>
-  `<div class="inv-item"><div><b>${esc(i.nr)}</b> · ${esc(dmy(i.date))} · ${esc(i.aan&&i.aan.name||"")} · ${eur(i.total)}<br><span class="mut">${esc(i.createdByName||"")}</span></div><div class="bar" style="margin:0"><button class="s" data-a="view" data-id="${esc(i.id)}">Bekijken / View</button><button data-a="pdf" data-id="${esc(i.id)}">PDF ⬇</button>${isSA()?`<button data-a="del" data-id="${esc(i.id)}">✕</button>`:""}</div></div>`).join("")).join(""):'<div class="n">Geen facturen / No invoices.</div>'}
+ $("h_list").innerHTML=HIS.length?[...g].map(([k,a])=>`<div class="grp"><b>${esc(k)}</b> <span class="mut">(${a.length} · ${fm(tot(a))})</span></div>`+a.map(i=>
+  `<div class="inv-item"><div><b>${esc(i.nr)}</b> · ${esc(dmy(i.date))} · ${esc(i.aan&&i.aan.name||"")} · ${eur(i.total)} ${badge(i)}<br><span class="mut">${esc(i.createdByName||"")}</span></div><div class="bar" style="margin:0"><button class="s" data-a="view" data-id="${esc(i.id)}">Bekijken / View</button><button data-a="pdf" data-id="${esc(i.id)}">PDF ⬇</button>${isSA()?`<button data-a="del" data-id="${esc(i.id)}">✕</button>`:""}</div></div>`).join("")).join(""):'<div class="n">Geen facturen / No invoices.</div>'}
 $("h_c").onchange=()=>loadHis().catch(e=>$("h_n").textContent=e.message);
+$("h_s").onchange=()=>loadHis().catch(e=>$("h_n").textContent=e.message);
 let ht;$("h_q").oninput=()=>{clearTimeout(ht);ht=setTimeout(()=>loadHis().catch(e=>$("h_n").textContent=e.message),300)};
 $("h_list").onclick=async e=>{
  const b=e.target.closest("button");if(!b)return;const i=HIS.find(x=>x.id===b.dataset.id);if(!i)return;
@@ -416,7 +433,8 @@ function openView(i){
  $("h_vbody").innerHTML=`<div class="vgrid">${cardHtml("VAN / FROM",i.van||{})}${cardHtml("FACTUUR AAN / BILL TO",i.aan||{})}</div>
  <div class="vgrid" style="margin-top:10px"><div class="vc"><div class="vr"><span>Factuurdatum / Invoice date</span><b>${esc(dmy(i.date))}</b></div><div class="vr"><span>Vervaldatum / Due date</span><b>${esc(dmy(i.due)||"-")}</b></div>${i.week?`<div class="vr"><span>Week</span><b>${esc(i.week)}</b></div>`:""}<div class="vr"><span>Referentie / Reference</span><b>${esc(i.nr)}</b></div></div>
  <div class="vc"><div class="vr"><span>Aangemaakt door / Created by</span><b>${esc(i.createdByName||"")}</b></div><div class="vr"><span>Aangemaakt / Created</span><b>${esc(String(i.createdAt||"").replace("T"," ").slice(0,16))}</b></div>${i.updatedBy?`<div class="vr"><span>Bijgewerkt door / Updated by</span><b>${esc(i.updatedByName||i.updatedBy)}</b></div><div class="vr"><span>Bijgewerkt / Updated</span><b>${esc(String(i.updatedAt||"").replace("T"," ").slice(0,16))}</b></div>`:""}</div></div>
- <table class="vtab"><tr><th>Omschrijving / Description</th><th>Totaal / Total</th></tr>${i.rows.map(r=>`<tr><td>${esc(r.d)}</td><td>${r.t==null?"":eur(r.t)}</td></tr>`).join("")}<tr><td><b>Totaal te betalen / Total payable</b></td><td><b>${eur(i.total)}</b></td></tr></table>`;
+ <table class="vtab"><tr><th>Omschrijving / Description</th><th>Totaal / Total</th></tr>${i.rows.map(r=>`<tr><td>${esc(r.d)}</td><td>${r.t==null?"":eur(r.t)}</td></tr>`).join("")}<tr><td><b>Totaal te betalen / Total payable</b></td><td><b>${eur(i.total)}</b></td></tr></table>${payHtml(i)}`;
+ $("hv_payctl").hidden=!isMgr();$("pay_date").value=i.paidDate||todayS();$("pay_note").value=i.paidNote||"";$("hv_pay").textContent=i.paid?"Betaling bijwerken / Update payment":"✓ Betaling ontvangen / Mark as paid";$("hv_unpay").hidden=!i.paid;$("hv_pn").textContent="";
  $("hv_edit").hidden=!(isGen()&&(isMgr()||i.createdBy===ME.id));
  $("h_main").hidden=true;$("h_view").hidden=false}
 function closeView(){VIEW=null;$("h_view").hidden=true;$("h_main").hidden=false}
@@ -447,6 +465,50 @@ $("s_list").onclick=async e=>{
    m.textContent=`Hersteld / Restored: ${r.companies} bedrijven / companies, ${r.invoices} facturen / invoices ✓`}
   if(b.dataset.a==="del"&&confirm("Back-up verwijderen / Delete this backup?")){await api("snapshots/"+encodeURIComponent(id),"DELETE");await loadSnaps()}
  }catch(er){m.textContent=er.message}};
+
+/* ---------- payments + dashboard ---------- */
+const todayS=()=>new Date().toISOString().slice(0,10);
+const isLate=i=>!i.paid&&i.due&&i.due<todayS();
+const badge=i=>i.paid?'<span class="pill ok">Betaald / Paid</span>':isLate(i)?'<span class="pill late">Te laat / Overdue</span>':'<span class="pill">Open</span>';
+const fm=n=>"€"+Number(n||0).toLocaleString("nl-NL",{minimumFractionDigits:0,maximumFractionDigits:2});
+const tot=a=>a.reduce((s,i)=>s+(+i.total||0),0);
+const MN=["Jan","Feb","Mrt/Mar","Apr","Mei/May","Jun","Jul","Aug","Sep","Okt/Oct","Nov","Dec"];
+let DASH=[];
+function payHtml(i){
+ const st=i.paid?'<b style="color:#05603a">Betaald / Paid ✓</b>':(isLate(i)?'<b style="color:#b42318">Te laat / Overdue</b>':'<b>Open / Unpaid</b>');
+ return `<div class="vc" style="margin-top:10px"><div class="vt">BETALING / PAYMENT</div><div class="vr"><span>Status</span>${st}</div>${i.paid?`<div class="vr"><span>Betaald op / Paid on</span><b>${esc(dmy(i.paidDate))}</b></div>${i.paidNote?`<div class="vr"><span>Notitie / Note</span><b>${esc(i.paidNote)}</b></div>`:""}<div class="vr"><span>Geregistreerd door / Recorded by</span><b>${esc(i.paidByName||"")}</b></div>`:""}</div>`}
+async function payCall(body){
+ const i=VIEW;if(!i)return;const m=$("hv_pn");m.textContent="";
+ try{const r=await api(`invoices/${encodeURIComponent(i.id)}/pay`,"POST",body),n=r.invoice;
+  [HIS,DASH].forEach(a=>{const k=a.findIndex(x=>x.id===n.id);if(k>=0)a[k]=n});
+  openView(n);$("hv_pn").textContent="Opgeslagen / Saved ✓"}catch(e){m.textContent=e.message}}
+$("hv_pay").onclick=()=>payCall({paid:true,date:$("pay_date").value,note:$("pay_note").value});
+$("hv_unpay").onclick=()=>payCall({paid:false});
+
+async function loadDash(){
+ DASH=(await api("invoices?all=1")).invoices;
+ const cy=String(new Date().getFullYear()),ys=[...new Set(DASH.map(i=>String(i.date||"").slice(0,4)).filter(Boolean))].sort().reverse();
+ if(!ys.includes(cy))ys.unshift(cy);
+ const y0=$("d_y").value||cy;$("d_y").innerHTML=ys.map(y=>`<option value="${y}">${y}</option>`).join("");$("d_y").value=ys.includes(y0)?y0:cy;
+ const c0=$("d_c").value,cos=new Map();DASH.forEach(i=>cos.set(i.vanId,i.van&&i.van.name||"?"));
+ $("d_c").innerHTML='<option value="">Alle bedrijven / All companies</option>'+[...cos].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,n])=>`<option value="${esc(id)}">${esc(n)}</option>`).join("");
+ $("d_c").value=cos.has(c0)?c0:"";renderDash()}
+function renderDash(){
+ const y=$("d_y").value,c=$("d_c").value;
+ const inv=DASH.filter(i=>String(i.date||"").startsWith(y)&&(!c||i.vanId===c));
+ const paid=inv.filter(i=>i.paid),open=inv.filter(i=>!i.paid),late=open.filter(isLate);
+ $("d_kpi").innerHTML=[["Totaal gefactureerd / Total invoiced",tot(inv),inv.length,""],["Betaald / Paid",tot(paid),paid.length,""],["Openstaand / Outstanding",tot(open),open.length,""],["Te laat / Overdue",tot(late),late.length,"late"]].map(k=>`<div class="kpi ${k[3]}"><small>${k[0]}</small><b>${fm(k[1])}</b><small>${k[2]} facturen / invoices</small></div>`).join("");
+ const mo=(a,m)=>a.filter(i=>+String(i.date).slice(5,7)===m+1);
+ const mx=Math.max(1,...MN.map((_,m)=>tot(mo(inv,m))));
+ $("d_month").innerHTML=`<table class="dtab"><tr><th>Maand / Month</th><th>#</th><th>Gefactureerd / Invoiced</th><th>Betaald / Paid</th><th>Openstaand / Outstanding</th><th></th></tr>`+MN.map((n,m)=>{const a=mo(inv,m);return `<tr><td>${n}</td><td>${a.length}</td><td>${fm(tot(a))}</td><td>${fm(tot(a.filter(i=>i.paid)))}</td><td>${fm(tot(a.filter(i=>!i.paid)))}</td><td style="min-width:90px"><div class="mbar" style="width:${Math.round(tot(a)/mx*100)}%"></div></td></tr>`}).join("")+`<tr><td><b>Totaal / Total ${esc(y)}</b></td><td><b>${inv.length}</b></td><td><b>${fm(tot(inv))}</b></td><td><b>${fm(tot(paid))}</b></td><td><b>${fm(tot(open))}</b></td><td></td></tr></table>`;
+ $("d_mx").hidden=!!c;
+ if(!c){const g=new Map();inv.forEach(i=>{if(!g.has(i.vanId))g.set(i.vanId,{n:i.van&&i.van.name||"?",a:[]});g.get(i.vanId).a.push(i)});
+  const rs=[...g.values()].sort((p,q)=>p.n.localeCompare(q.n));
+  $("d_matrix").innerHTML=rs.length?`<table class="dtab"><tr><th>Bedrijf / Company</th>${MN.map(n=>`<th>${n}</th>`).join("")}<th>Totaal / Total</th><th>Openstaand / Outstanding</th></tr>`+rs.map(r=>`<tr><td>${esc(r.n)}</td>${MN.map((_,m)=>{const s=tot(mo(r.a,m));return `<td>${s?fm(s):"–"}</td>`}).join("")}<td><b>${fm(tot(r.a))}</b></td><td>${fm(tot(r.a.filter(i=>!i.paid)))}</td></tr>`).join("")+`</table>`:'<div class="n">Geen facturen / No invoices.</div>'}
+ const ol=DASH.filter(i=>!i.paid&&(!c||i.vanId===c)).sort((p,q)=>String(p.due||"9999").localeCompare(String(q.due||"9999")));
+ $("d_open").innerHTML=ol.length?ol.map(i=>`<div class="inv-item"><div><b>${esc(i.van&&i.van.name||"?")}</b> · ${esc(i.aan&&i.aan.name||"")}<br><span class="mut">${esc(dmy(i.date))} → ${esc(dmy(i.due)||"-")} · ${fm(i.total)}</span> ${badge(i)}</div><div class="bar" style="margin:0"><button class="s" data-id="${esc(i.id)}">Bekijken / View</button></div></div>`).join(""):'<div class="n">Alles betaald / Everything is paid ✓</div>'}
+$("d_y").onchange=renderDash;$("d_c").onchange=renderDash;
+$("d_open").onclick=e=>{const b=e.target.closest("button");if(!b)return;const i=DASH.find(x=>x.id===b.dataset.id);if(i){tab("his");openView(i)}};
 
 /* ---------- users (superadmin) ---------- */
 async function loadU(){USERS=(await api("users")).users;
@@ -501,7 +563,7 @@ $("b_json").onclick=async()=>{const m=$("b_n");m.textContent="";
 $("b_xlsx").onclick=async()=>{const m=$("b_n");m.textContent="";
  try{const d=await api("backup");
   const cs=d.companies.map(c=>({Name:c.name,"Contact person":c.person||"",Address:c.addr,City:c.city,KvK:c.kvk,"VAT no":c.btw,"Bank name":c.bankname||"","Account no (IBAN)":c.bank||"",Email:c.mail||""}));
-  const ins=[];d.invoices.forEach(i=>(i.rows.length?i.rows:[{d:"",t:0}]).forEach(r=>ins.push({"Invoice ID":i.nr,"Invoice date":i.date,"Due date":i.due||"",Week:i.week||"",Supplier:i.van&&i.van.name||"","Bill to":i.aan&&i.aan.name||"",Description:r.d,Total:r.t,"Created by":i.createdByName||""})));
+  const ins=[];d.invoices.forEach(i=>(i.rows.length?i.rows:[{d:"",t:0}]).forEach(r=>ins.push({"Invoice ID":i.nr,"Invoice date":i.date,"Due date":i.due||"",Week:i.week||"",Paid:i.paid?"Yes":"No","Paid on":i.paidDate||"",Supplier:i.van&&i.van.name||"","Bill to":i.aan&&i.aan.name||"",Description:r.d,Total:r.t,"Created by":i.createdByName||""})));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(cs),"Companies");XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(ins),"Invoices");
   dl(`RMS_overview_${stamp()}.xlsx`,XLSX.write(wb,{type:"array",bookType:"xlsx"}));m.textContent="Excel ✓"}catch(e){m.textContent=e.message}};
