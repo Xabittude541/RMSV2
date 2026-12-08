@@ -108,7 +108,7 @@ input:disabled{opacity:.75;cursor:not-allowed}
 <div class="kpis" id="d_kpi"></div><div class="n" id="d_n"></div></section>
 <section><h2>Maand per maand / Month by month</h2><div class="scroll" id="d_month"></div></section>
 <section id="d_mx"><h2>Bedrijven per maand / Companies by month</h2><div class="scroll" id="d_matrix"></div></section>
-<section><h2>Openstaande facturen / Unpaid invoices</h2><div id="d_open"></div></section>
+<section><h2>Nog te betalen facturen / Invoices to be paid</h2><div id="d_open"></div></section>
 </div>
 
 <div id="t_imp" hidden>
@@ -127,11 +127,11 @@ input:disabled{opacity:.75;cursor:not-allowed}
 
 <div id="t_his" hidden>
 <section id="h_main"><h2>Opgeslagen facturen / Saved invoices</h2>
-<div class="g"><select id="h_c"></select><select id="h_s"><option value="">Alle statussen / All statuses</option><option value="open">Open</option><option value="paid">Betaald / Paid</option><option value="late">Te laat / Overdue</option></select><input id="h_q" placeholder="Zoek / Search (nr, company)"></div>
+<div class="g"><select id="h_c"></select><select id="h_s"><option value="">Alle statussen / All statuses</option><option value="open">Ontvangen, nog te betalen / Received, to pay</option><option value="paid">Betaald door RMS / Paid by RMS</option><option value="late">Te laat / Overdue</option></select><input id="h_q" placeholder="Zoek / Search (nr, company)"></div>
 <div id="h_list" style="margin-top:10px"></div><div class="n" id="h_n"></div></section>
 <section id="h_view" hidden><h2>Factuur bekijken / View invoice</h2><div id="h_vbody"></div>
 <div id="hv_payctl" hidden style="margin-top:12px"><div class="g"><label>Betaald op / Paid on<input id="pay_date" type="date"></label><label>Notitie / Note (optioneel / optional)<input id="pay_note" placeholder="bijv. bankoverschrijving" autocomplete="off"></label></div>
-<div class="bar"><button class="s" id="hv_pay" type="button">✓ Betaling ontvangen / Mark as paid</button><button id="hv_unpay" type="button" hidden>Ongedaan maken / Undo payment</button></div><div class="n" id="hv_pn"></div></div>
+<div class="bar"><button class="s" id="hv_pay" type="button">✓ Betaald door RMS / Mark as paid by RMS</button><button id="hv_unpay" type="button" hidden>Ongedaan maken / Undo payment</button></div><div class="n" id="hv_pn"></div></div>
 <div class="bar"><button class="s" id="hv_edit" type="button">✎ Bewerken / Edit</button><button id="hv_pdf" type="button">PDF downloaden / Download PDF</button><button id="hv_close" type="button">Sluiten / Close</button></div></section>
 </div>
 
@@ -434,7 +434,7 @@ function openView(i){
  <div class="vgrid" style="margin-top:10px"><div class="vc"><div class="vr"><span>Factuurdatum / Invoice date</span><b>${esc(dmy(i.date))}</b></div><div class="vr"><span>Vervaldatum / Due date</span><b>${esc(dmy(i.due)||"-")}</b></div>${i.week?`<div class="vr"><span>Week</span><b>${esc(i.week)}</b></div>`:""}<div class="vr"><span>Referentie / Reference</span><b>${esc(i.nr)}</b></div></div>
  <div class="vc"><div class="vr"><span>Aangemaakt door / Created by</span><b>${esc(i.createdByName||"")}</b></div><div class="vr"><span>Aangemaakt / Created</span><b>${esc(String(i.createdAt||"").replace("T"," ").slice(0,16))}</b></div>${i.updatedBy?`<div class="vr"><span>Bijgewerkt door / Updated by</span><b>${esc(i.updatedByName||i.updatedBy)}</b></div><div class="vr"><span>Bijgewerkt / Updated</span><b>${esc(String(i.updatedAt||"").replace("T"," ").slice(0,16))}</b></div>`:""}</div></div>
  <table class="vtab"><tr><th>Omschrijving / Description</th><th>Totaal / Total</th></tr>${i.rows.map(r=>`<tr><td>${esc(r.d)}</td><td>${r.t==null?"":eur(r.t)}</td></tr>`).join("")}<tr><td><b>Totaal te betalen / Total payable</b></td><td><b>${eur(i.total)}</b></td></tr></table>${payHtml(i)}`;
- $("hv_payctl").hidden=!isMgr();$("pay_date").value=i.paidDate||todayS();$("pay_note").value=i.paidNote||"";$("hv_pay").textContent=i.paid?"Betaling bijwerken / Update payment":"✓ Betaling ontvangen / Mark as paid";$("hv_unpay").hidden=!i.paid;$("hv_pn").textContent="";
+ $("hv_payctl").hidden=!isMgr();$("pay_date").value=i.paidDate||todayS();$("pay_note").value=i.paidNote||"";$("hv_pay").textContent=i.paid?"Betaling bijwerken / Update payment":"✓ Betaald door RMS / Mark as paid by RMS";$("hv_unpay").hidden=!i.paid;$("hv_pn").textContent="";
  $("hv_edit").hidden=!(isGen()&&(isMgr()||i.createdBy===ME.id));
  $("h_main").hidden=true;$("h_view").hidden=false}
 function closeView(){VIEW=null;$("h_view").hidden=true;$("h_main").hidden=false}
@@ -469,13 +469,13 @@ $("s_list").onclick=async e=>{
 /* ---------- payments + dashboard ---------- */
 const todayS=()=>new Date().toISOString().slice(0,10);
 const isLate=i=>!i.paid&&i.due&&i.due<todayS();
-const badge=i=>i.paid?'<span class="pill ok">Betaald / Paid</span>':isLate(i)?'<span class="pill late">Te laat / Overdue</span>':'<span class="pill">Open</span>';
+const badge=i=>i.paid?'<span class="pill ok">Betaald door RMS / Paid by RMS</span>':isLate(i)?'<span class="pill late">Te laat / Overdue</span>':'<span class="pill">Ontvangen / Received</span>';
 const fm=n=>"€"+Number(n||0).toLocaleString("nl-NL",{minimumFractionDigits:0,maximumFractionDigits:2});
 const tot=a=>a.reduce((s,i)=>s+(+i.total||0),0);
 const MN=["Jan","Feb","Mrt/Mar","Apr","Mei/May","Jun","Jul","Aug","Sep","Okt/Oct","Nov","Dec"];
 let DASH=[];
 function payHtml(i){
- const st=i.paid?'<b style="color:#05603a">Betaald / Paid ✓</b>':(isLate(i)?'<b style="color:#b42318">Te laat / Overdue</b>':'<b>Open / Unpaid</b>');
+ const st=i.paid?'<b style="color:#05603a">Betaald door RMS / Paid by RMS ✓</b>':(isLate(i)?'<b style="color:#b42318">Te laat / Overdue</b>':'<b>Ontvangen / Received (nog niet betaald / not yet paid)</b>');
  return `<div class="vc" style="margin-top:10px"><div class="vt">BETALING / PAYMENT</div><div class="vr"><span>Status</span>${st}</div>${i.paid?`<div class="vr"><span>Betaald op / Paid on</span><b>${esc(dmy(i.paidDate))}</b></div>${i.paidNote?`<div class="vr"><span>Notitie / Note</span><b>${esc(i.paidNote)}</b></div>`:""}<div class="vr"><span>Geregistreerd door / Recorded by</span><b>${esc(i.paidByName||"")}</b></div>`:""}</div>`}
 async function payCall(body){
  const i=VIEW;if(!i)return;const m=$("hv_pn");m.textContent="";
@@ -497,14 +497,14 @@ function renderDash(){
  const y=$("d_y").value,c=$("d_c").value;
  const inv=DASH.filter(i=>String(i.date||"").startsWith(y)&&(!c||i.vanId===c));
  const paid=inv.filter(i=>i.paid),open=inv.filter(i=>!i.paid),late=open.filter(isLate);
- $("d_kpi").innerHTML=[["Totaal gefactureerd / Total invoiced",tot(inv),inv.length,""],["Betaald / Paid",tot(paid),paid.length,""],["Openstaand / Outstanding",tot(open),open.length,""],["Te laat / Overdue",tot(late),late.length,"late"]].map(k=>`<div class="kpi ${k[3]}"><small>${k[0]}</small><b>${fm(k[1])}</b><small>${k[2]} facturen / invoices</small></div>`).join("");
+ $("d_kpi").innerHTML=[["Totaal ontvangen facturen / Total invoices received",tot(inv),inv.length,""],["Betaald door RMS / Paid by RMS",tot(paid),paid.length,""],["Nog te betalen / Still to pay",tot(open),open.length,""],["Te laat / Overdue",tot(late),late.length,"late"]].map(k=>`<div class="kpi ${k[3]}"><small>${k[0]}</small><b>${fm(k[1])}</b><small>${k[2]} facturen / invoices</small></div>`).join("");
  const mo=(a,m)=>a.filter(i=>+String(i.date).slice(5,7)===m+1);
  const mx=Math.max(1,...MN.map((_,m)=>tot(mo(inv,m))));
- $("d_month").innerHTML=`<table class="dtab"><tr><th>Maand / Month</th><th>#</th><th>Gefactureerd / Invoiced</th><th>Betaald / Paid</th><th>Openstaand / Outstanding</th><th></th></tr>`+MN.map((n,m)=>{const a=mo(inv,m);return `<tr><td>${n}</td><td>${a.length}</td><td>${fm(tot(a))}</td><td>${fm(tot(a.filter(i=>i.paid)))}</td><td>${fm(tot(a.filter(i=>!i.paid)))}</td><td style="min-width:90px"><div class="mbar" style="width:${Math.round(tot(a)/mx*100)}%"></div></td></tr>`}).join("")+`<tr><td><b>Totaal / Total ${esc(y)}</b></td><td><b>${inv.length}</b></td><td><b>${fm(tot(inv))}</b></td><td><b>${fm(tot(paid))}</b></td><td><b>${fm(tot(open))}</b></td><td></td></tr></table>`;
+ $("d_month").innerHTML=`<table class="dtab"><tr><th>Maand / Month</th><th>#</th><th>Ontvangen / Received</th><th>Betaald / Paid</th><th>Nog te betalen / To pay</th><th></th></tr>`+MN.map((n,m)=>{const a=mo(inv,m);return `<tr><td>${n}</td><td>${a.length}</td><td>${fm(tot(a))}</td><td>${fm(tot(a.filter(i=>i.paid)))}</td><td>${fm(tot(a.filter(i=>!i.paid)))}</td><td style="min-width:90px"><div class="mbar" style="width:${Math.round(tot(a)/mx*100)}%"></div></td></tr>`}).join("")+`<tr><td><b>Totaal / Total ${esc(y)}</b></td><td><b>${inv.length}</b></td><td><b>${fm(tot(inv))}</b></td><td><b>${fm(tot(paid))}</b></td><td><b>${fm(tot(open))}</b></td><td></td></tr></table>`;
  $("d_mx").hidden=!!c;
  if(!c){const g=new Map();inv.forEach(i=>{if(!g.has(i.vanId))g.set(i.vanId,{n:i.van&&i.van.name||"?",a:[]});g.get(i.vanId).a.push(i)});
   const rs=[...g.values()].sort((p,q)=>p.n.localeCompare(q.n));
-  $("d_matrix").innerHTML=rs.length?`<table class="dtab"><tr><th>Bedrijf / Company</th>${MN.map(n=>`<th>${n}</th>`).join("")}<th>Totaal / Total</th><th>Openstaand / Outstanding</th></tr>`+rs.map(r=>`<tr><td>${esc(r.n)}</td>${MN.map((_,m)=>{const s=tot(mo(r.a,m));return `<td>${s?fm(s):"–"}</td>`}).join("")}<td><b>${fm(tot(r.a))}</b></td><td>${fm(tot(r.a.filter(i=>!i.paid)))}</td></tr>`).join("")+`</table>`:'<div class="n">Geen facturen / No invoices.</div>'}
+  $("d_matrix").innerHTML=rs.length?`<table class="dtab"><tr><th>Bedrijf / Company</th>${MN.map(n=>`<th>${n}</th>`).join("")}<th>Totaal / Total</th><th>Nog te betalen / To pay</th></tr>`+rs.map(r=>`<tr><td>${esc(r.n)}</td>${MN.map((_,m)=>{const s=tot(mo(r.a,m));return `<td>${s?fm(s):"–"}</td>`}).join("")}<td><b>${fm(tot(r.a))}</b></td><td>${fm(tot(r.a.filter(i=>!i.paid)))}</td></tr>`).join("")+`</table>`:'<div class="n">Geen facturen / No invoices.</div>'}
  const ol=DASH.filter(i=>!i.paid&&(!c||i.vanId===c)).sort((p,q)=>String(p.due||"9999").localeCompare(String(q.due||"9999")));
  $("d_open").innerHTML=ol.length?ol.map(i=>`<div class="inv-item"><div><b>${esc(i.van&&i.van.name||"?")}</b> · ${esc(i.aan&&i.aan.name||"")}<br><span class="mut">${esc(dmy(i.date))} → ${esc(dmy(i.due)||"-")} · ${fm(i.total)}</span> ${badge(i)}</div><div class="bar" style="margin:0"><button class="s" data-id="${esc(i.id)}">Bekijken / View</button></div></div>`).join(""):'<div class="n">Alles betaald / Everything is paid ✓</div>'}
 $("d_y").onchange=renderDash;$("d_c").onchange=renderDash;
@@ -563,7 +563,7 @@ $("b_json").onclick=async()=>{const m=$("b_n");m.textContent="";
 $("b_xlsx").onclick=async()=>{const m=$("b_n");m.textContent="";
  try{const d=await api("backup");
   const cs=d.companies.map(c=>({Name:c.name,"Contact person":c.person||"",Address:c.addr,City:c.city,KvK:c.kvk,"VAT no":c.btw,"Bank name":c.bankname||"","Account no (IBAN)":c.bank||"",Email:c.mail||""}));
-  const ins=[];d.invoices.forEach(i=>(i.rows.length?i.rows:[{d:"",t:0}]).forEach(r=>ins.push({"Invoice ID":i.nr,"Invoice date":i.date,"Due date":i.due||"",Week:i.week||"",Paid:i.paid?"Yes":"No","Paid on":i.paidDate||"",Supplier:i.van&&i.van.name||"","Bill to":i.aan&&i.aan.name||"",Description:r.d,Total:r.t,"Created by":i.createdByName||""})));
+  const ins=[];d.invoices.forEach(i=>(i.rows.length?i.rows:[{d:"",t:0}]).forEach(r=>ins.push({"Invoice ID":i.nr,"Invoice date":i.date,"Due date":i.due||"",Week:i.week||"",Status:i.paid?"Paid by RMS":"Received","Paid on":i.paidDate||"",Supplier:i.van&&i.van.name||"","Bill to":i.aan&&i.aan.name||"",Description:r.d,Total:r.t,"Created by":i.createdByName||""})));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(cs),"Companies");XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(ins),"Invoices");
   dl(`RMS_overview_${stamp()}.xlsx`,XLSX.write(wb,{type:"array",bookType:"xlsx"}));m.textContent="Excel ✓"}catch(e){m.textContent=e.message}};
