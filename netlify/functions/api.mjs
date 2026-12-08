@@ -156,7 +156,23 @@ async function companies(req, u, id) {
 }
 
 /* ---------- invoices ---------- */
-async function invoices(req, u, id) {
+async function invoices(req, u, id, sub) {
+  if (req.method === "POST" && id && sub === "pay") {
+    if (!isMgr(u)) return err(403, "Only managers can record payments.");
+    const ex = await get("invoices/" + id);
+    if (!ex || !canCo(u, ex.vanId)) return err(404, "Invoice not found.");
+    const b = await req.json().catch(() => ({}));
+    const paid = !!b.paid;
+    const doc = {
+      ...ex, paid,
+      paidDate: paid ? String(b.date || new Date().toISOString().slice(0, 10)).slice(0, 10) : "",
+      paidNote: paid ? String(b.note || "").trim().slice(0, 200) : "",
+      paidBy: paid ? u.id : "", paidByName: paid ? u.name : "",
+      updatedAt: new Date().toISOString(),
+    };
+    await put("invoices/" + id, doc);
+    return J(200, { invoice: stripInv(u, doc) });
+  }
   if (req.method === "GET") {
     const url = new URL(req.url);
     const co = url.searchParams.get("company") || "";
@@ -165,7 +181,7 @@ async function invoices(req, u, id) {
     if (co) all = all.filter((i) => i.vanId === co);
     if (q) all = all.filter((i) => [i.nr, i.van?.name, i.aan?.name].some((x) => String(x || "").toLowerCase().includes(q)));
     all.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
-    return J(200, { invoices: all.slice(0, 300).map((i) => stripInv(u, i)) });
+    return J(200, { invoices: all.slice(0, url.searchParams.get("all") ? 5000 : 300).map((i) => stripInv(u, i)) });
   }
   if (req.method === "DELETE") {
     if (u.role !== "superadmin") return err(403, "Only the superadmin can delete invoices.");
@@ -201,6 +217,7 @@ async function invoices(req, u, id) {
         aan: clean(i.aan || {}, CF), rows, total: rows.reduce((s, r) => s + r.t, 0),
         createdBy: ex?.createdBy || u.id, createdByName: ex?.createdByName || u.name,
         createdAt: ex?.createdAt || now, updatedAt: now, updatedBy: u.id, updatedByName: u.name,
+        paid: ex?.paid || false, paidDate: ex?.paidDate || "", paidNote: ex?.paidNote || "", paidBy: ex?.paidBy || "", paidByName: ex?.paidByName || "",
       };
       await put("invoices/" + key, doc);
       saved.push(nr);
@@ -289,6 +306,7 @@ async function restoreData(u, b) {
       vanId: String(x.vanId), van: { ...clean(x.van || {}, CF), id: String((x.van && x.van.id) || x.vanId) }, aan: clean(x.aan || {}, CF),
       rows, total: rows.reduce((s, r) => s + r.t, 0),
       createdBy: String(x.createdBy || u.id).slice(0, 40), createdByName: String(x.createdByName || u.name).slice(0, 80),
+      paid: !!x.paid, paidDate: String(x.paidDate || "").slice(0, 10), paidNote: String(x.paidNote || "").slice(0, 200), paidBy: String(x.paidBy || "").slice(0, 40), paidByName: String(x.paidByName || "").slice(0, 80),
       createdAt: String(x.createdAt || now), updatedAt: now,
     });
     i++;
@@ -356,7 +374,7 @@ export default async (req) => {
       return J(200, { ok: true }, { "set-cookie": `${COOKIE}=${makeToken(n)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800` });
     }
     if (a === "companies") return await companies(req, u, id);
-    if (a === "invoices") return await invoices(req, u, id);
+    if (a === "invoices") return await invoices(req, u, id, sub);
     if (a === "users") return await users(req, u, id);
     if (a === "backup" || a === "restore") return await backupRoute(req, u, a);
     if (a === "snapshots") return await snapshotsRoute(req, u, id, sub);
